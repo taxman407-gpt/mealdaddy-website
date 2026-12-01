@@ -14,14 +14,22 @@ import { applyComponentTotals } from "../supabase/functions/_shared/nutrition-re
 import * as contract from "../supabase/functions/_shared/estimate-edit-contract.mjs";
 
 const source = stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/estimate-entry/index.ts', import.meta.url), 'utf8').replace(/^import .*;\n/gm, ''), { mode: 'strip' });
+// Enforce the separately deployed RPC contract. An unconditional reservation mock
+// previously let out-of-range BYOK/sponsor budget requests appear successful.
+const reservationSql = readFileSync(new URL('../supabase/migrations/20261004220000_recipe_recreation_beta.sql', import.meta.url), 'utf8');
+const maximumMonthlyAllowance = Number(reservationSql.match(/requested_monthly_limit_micros\s*>\s*(\d+)/)?.[1]);
+const minimumReservation = Number(reservationSql.match(/requested_reserved_micros\s*<\s*(\d+)/)?.[1]);
+assert.equal(maximumMonthlyAllowance, 3_000_000);
+assert.equal(minimumReservation, 1);
 const owner = '00000000-0000-4000-8000-000000000001';
 const baseNutrients = Object.fromEntries(contract.nutrientFields.map((field) => [field, 0]));
 function component(name, calories, extras = {}) { return { ...baseNutrients, name, calories, evidence_type: 'description_estimate', confidence: 'medium', inflammation_score: 3, inflammation_impact: 'neutral', inflammation_note: 'Test estimate.', ...extras }; }
 function answer(components) { return { ...baseNutrients, components, entry_description: 'Synthetic meal', photo_quality: { suitable: true, reason: '' }, photo_description: '', description_reconciliation_note: '', label_detected: false, label_food: {}, inflammation_score: 3, inflammation_summary: 'Test estimate.', confidence: 'medium', note: 'Synthetic fixture.' }; }
-async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind = 'meal', status = 'pending_estimate', response = answer([component('1 oz vinaigrette', 45)]), providerOutput, providerTruncated = false, stale = false, mfa = true, adult = true, ownRow = true, body = {}, authorization = true, plan = "core", enableByok = false, hostedConfigured = true, cloudEnabled = false, cloudRecord = null, masterSecret = "", sponsorEnabled=false, sponsorAllowed=true } = {}) {
+async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind = 'meal', status = 'pending_estimate', response = answer([component('1 oz vinaigrette', 45)]), providerOutput, providerTruncated = false, stale = false, mfa = true, adult = true, ownRow = true, body = {}, authorization = true, plan = "core", membershipStatus = 'active', enableByok = false, hostedConfigured = true, cloudEnabled = false, cloudRecord = null, masterSecret = "", sponsorEnabled=false, sponsorAllowed=true, monthlyUsed = 0, dailyCalls = 0, inProgress = false, aiEnabled = true } = {}) {
   let handler;
   let providerCalls = 0, photoDownloads = 0, writes = 0, settlements = 0;
   let submitted;
+  const reservationRequests = [], settlementRequests = [];
   const row = { id: 'fixture-entry', user_id: ownRow ? owner : 'unrelated-member', description, kind, status, nutrition_estimate: structuredClone(metadata) };
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   function builder(table) {
@@ -34,10 +42,10 @@ async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind 
       eq(key, value) { filters.push([key, key === 'nutrition_estimate' ? JSON.parse(value) : value]); return q; },
       is(key, value) { filters.push([key, value]); return q; },
       gte() { return q; },
-      then(resolve, reject) { return Promise.resolve(table === 'ai_usage_events' ? { data: [], error: null } : { data: null, error: null }).then(resolve, reject); },
+      then(resolve, reject) { return Promise.resolve(table === 'ai_usage_events' ? { data: monthlyUsed ? [{ estimated_cost_micros: monthlyUsed }] : [], error: null } : { data: null, error: null }).then(resolve, reject); },
       async maybeSingle() {
         if (table === 'byok_cloud_credentials') return {data:cloudRecord,error:null};
-        if (table === 'subscriptions') return { data: { plan_key: plan, status: 'active' }, error: null };
+        if (table === 'subscriptions') return { data: { plan_key: plan, status: membershipStatus }, error: null };
         if (table === 'complimentary_access_grants') return { data: null, error: null };
         if (table !== 'ledger_entries') throw new Error('Unexpected table: ' + table);
         if (!filters.every(([key, value]) => same(row[key], value))) return { data: null, error: null };
@@ -51,10 +59,19 @@ async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind 
     auth: { async getUser() { return { data: { user: { id: owner, email: 'synthetic@example.test' } }, error: null }; } },
     from: builder,
     storage: { from() { return { async download() { photoDownloads += 1; return { data: new Blob(['fixture'], { type: 'image/jpeg' }), error: null }; } }; } },
-    async rpc(name) {
+    async rpc(name, parameters) {
       if (name === 'reserve_beta_sponsored_request') return {data:sponsorAllowed,error:null};
-      if (name === 'reserve_ai_usage') return { data: [{ reservation_id: 'fixture-reservation' }], error: null };
-      if (name === 'settle_ai_usage') settlements += 1;
+      if (name === 'reserve_ai_usage') {
+        reservationRequests.push(parameters);
+        let message;
+        if (parameters.requested_reserved_micros < minimumReservation || parameters.requested_reserved_micros > 250_000 || parameters.requested_monthly_limit_micros < 1 || parameters.requested_monthly_limit_micros > maximumMonthlyAllowance || parameters.requested_daily_call_limit < 1 || parameters.requested_daily_call_limit > 50) message = 'Invalid AI allowance request';
+        else if (!aiEnabled) message = 'AI_PAUSED';
+        else if (inProgress) message = 'AI_REQUEST_IN_PROGRESS';
+        else if (monthlyUsed + parameters.requested_reserved_micros > parameters.requested_monthly_limit_micros) message = 'AI_MONTHLY_LIMIT';
+        else if (dailyCalls >= parameters.requested_daily_call_limit) message = 'AI_DAILY_LIMIT';
+        return message ? { data: null, error: { message } } : { data: [{ reservation_id: 'fixture-reservation' }], error: null };
+      }
+      if (name === 'settle_ai_usage') { settlements += 1; settlementRequests.push(parameters); }
       return { data: true, error: null };
     }
   };
@@ -80,7 +97,7 @@ async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind 
   vm.runInNewContext(source, context);
   const result = await handler(new Request('https://synthetic.example.test/estimate-entry', { method: 'POST', headers: authorization ? { authorization: 'Bearer synthetic-not-a-real-token', 'content-type': 'application/json' } : { 'content-type': 'application/json' }, body: JSON.stringify({ entryId: row.id, ...body }) }));
   const persisted = await client.from('ledger_entries').select('id,status,nutrition_estimate').eq('id',row.id).eq('user_id',owner).maybeSingle();
-  return { status: result.status, payload: await result.json(), row, persistedRow: persisted.data, providerCalls, photoDownloads, writes, settlements, submitted };
+  return { status: result.status, payload: await result.json(), row, persistedRow: persisted.data, providerCalls, photoDownloads, writes, settlements, submitted, reservationRequests, settlementRequests };
 }
 
 let r = await exercise();
@@ -244,3 +261,64 @@ console.log('Multiple meal photos: private paths, four-photo cap, one meal/porti
 const ageDenied = await exercise({adult:false});
 assert.equal(ageDenied.status,403);
 assert.equal(ageDenied.providerCalls,0);
+
+// The real reservation contract must allow each selected external route without
+// charging hosted usage, while retaining the current shared-account boundary.
+const personalConnection = { provider: 'openai', model: 'explicit-test-model', key: 'synthetic-key-no-secret' };
+const externalConnections = [
+  personalConnection,
+  { provider: 'anthropic', model: 'explicit-sponsored-model', key: 'synthetic-key-no-secret' },
+  { provider: 'gemini', model: 'explicit-sponsored-gemini-model', key: 'synthetic-key-no-secret' },
+  { storage: 'beta_sponsor', provider: 'anthropic' },
+  { storage: 'beta_sponsor', provider: 'gemini' }
+];
+const externalOptions = { plan: 'byo', enableByok: true, hostedConfigured: false, sponsorEnabled: true };
+for (const byok of externalConnections) {
+  r = await exercise({ ...externalOptions, body: { byok } });
+  assert.equal(r.status, 200, `${byok.storage || 'personal'}/${byok.provider}: ${JSON.stringify(r.payload)}`);
+  assert.equal(r.providerCalls, 1);
+  assert.equal(r.reservationRequests[0].requested_monthly_limit_micros, maximumMonthlyAllowance);
+  assert.equal(r.reservationRequests[0].requested_reserved_micros, minimumReservation);
+  assert.equal(r.reservationRequests[0].requested_daily_call_limit, 50);
+  assert.equal(r.settlementRequests[0].requested_actual_cost_micros, 0);
+  assert.equal(r.settlementRequests[0].requested_provider, byok.provider);
+  assert.equal(r.payload.remainingBudgetMicros, null);
+}
+for (const byok of [personalConnection, { storage: 'beta_sponsor', provider: 'anthropic' }]) {
+  r = await exercise({ ...externalOptions, body: { byok }, monthlyUsed: maximumMonthlyAllowance - minimumReservation });
+  assert.equal(r.status, 200);
+  assert.equal(r.settlementRequests[0].requested_actual_cost_micros, 0);
+  for (const [gate, status, errorPattern] of [
+    [{ monthlyUsed: maximumMonthlyAllowance }, 429, /shared AI allowance/],
+    [{ inProgress: true }, 429, /already running/],
+    [{ dailyCalls: 50 }, 429, /request limit/],
+    [{ aiEnabled: false }, 503, /temporarily paused/]
+  ]) {
+    const metadata = { input_authority: 'edited_text', edit_revision: 'allowance-gate-fixture' };
+    r = await exercise({ ...externalOptions, body: { byok }, metadata, ...gate });
+    assert.equal(r.status, status);
+    assert.match(r.payload.error, errorPattern);
+    assert.equal(r.providerCalls, 0);
+    assert.equal(r.writes, 0);
+    assert.equal(r.settlements, 0);
+    assert.equal(r.row.status, 'pending_estimate');
+    assert.deepEqual(r.row.nutrition_estimate, metadata);
+    if (gate.monthlyUsed) assert.equal(r.payload.code, 'AI_ACCOUNT_ALLOWANCE_REACHED');
+  }
+}
+// Hosted caps and reservation cost are unchanged, including the trial boundary.
+for (const [membershipStatus, allowance, dailyLimit] of [['active', 3_000_000, 50], ['trialing', 500_000, 30]]) {
+  r = await exercise({ membershipStatus, monthlyUsed: allowance - 100_000 });
+  assert.equal(r.status, 200);
+  assert.equal(r.reservationRequests[0].requested_monthly_limit_micros, allowance);
+  assert.equal(r.reservationRequests[0].requested_reserved_micros, 100_000);
+  assert.equal(r.reservationRequests[0].requested_daily_call_limit, dailyLimit);
+  assert.equal(r.settlementRequests[0].requested_actual_cost_micros, 700);
+  r = await exercise({ membershipStatus, monthlyUsed: allowance - 100_000 + 1 });
+  assert.equal(r.status, 429);
+  assert.match(r.payload.error, /Core AI allowance/);
+  assert.equal(r.providerCalls, 0);
+  assert.equal(r.writes, 0);
+  assert.equal(r.settlements, 0);
+}
+console.log('Estimator allowance contract: personal OpenAI/Claude/Gemini and sponsor routes fit RPC limits, settle at zero hosted cost, preserve hosted/trial caps and daily/concurrency/pause gates, and explicitly report the residual shared-cap edge.');

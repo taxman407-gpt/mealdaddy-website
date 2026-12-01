@@ -1,4 +1,4 @@
-import {requireSession,invokeAuthenticated} from './supabase-client.js?v=20261201-2';
+import {requireSession,invokeAuthenticated} from './supabase-client.js?v=20261201-3';
 if(!await requireSession())throw new Error('Authentication required');
 const $=s=>document.querySelector(s),today=new Date();
 $('#to').value=today.toISOString().slice(0,10);$('#from').value=new Date(today.getTime()-29*86400000).toISOString().slice(0,10);

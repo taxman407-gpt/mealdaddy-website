@@ -7,8 +7,8 @@ const shellMatch = serviceWorker.match(/const SHELL = (\[[^;]+\]);/);
 assert.ok(shellMatch, "The service-worker shell manifest must be readable.");
 const shell = JSON.parse(shellMatch[1]);
 
-assert.match(serviceWorker, /mealdaddy-shell-v101/);
-assert.match(read("worker.js"), /const release = "20261201-v101"/);
+assert.match(serviceWorker, /mealdaddy-shell-v102/);
+assert.match(read("worker.js"), /const release = "20261201-v102"/);
 
 for (const page of ["app/index.html", "app/auth.html", "app/app.html", "app/account.html", "app/setup.html"]) {
   const html = read(page);
@@ -18,7 +18,7 @@ for (const page of ["app/index.html", "app/auth.html", "app/app.html", "app/acco
 
 for (const [page, expectedScript] of [
   ["app/auth.html", "./auth.js?v=20261108-1"],
-  ["app/app.html", "./app.js?v=20261201-2"],
+  ["app/app.html", "./app.js?v=20261201-3"],
   ["app/account.html", "./account.js?v=20261008-1"],
   ["app/setup.html", "./setup.js?v=20261004-8"]
 ]) {
@@ -32,8 +32,8 @@ for (const asset of [
   "./saved-foods.js?v=20261004-11",
   "./restaurant-plan.js?v=20261004-1",
   "./private-image.js?v=20261004-1",
-  "./supabase-client.js?v=20261201-2",
-  "./entry-reliability.js?v=20261201-1",
+  "./supabase-client.js?v=20261201-3",
+  "./entry-reliability.js?v=20261201-2",
   "./entry-reliability.css?v=20261016-1",
   "./account-owner-tools.js?v=20261008-1"
 ]) {
@@ -56,6 +56,9 @@ for (const staleVersion of [
   assert.ok(!serviceWorker.includes(staleVersion), `The service worker still contains stale ${staleVersion}.`);
 }
 
-assert.match(read("app/supabase-client.js"), /entry-reliability\.js\?v=20261201-1/);
+assert.match(read("app/supabase-client.js"), /entry-reliability\.js\?v=20261201-2/);
+const feedbackImport = read("app/supabase-client.js").match(/from "(\.\/entry-reliability\.js\?v=[^"]+)"/)?.[1];
+assert.ok(feedbackImport);
+assert.ok(read("app/app.js").includes(`from "${feedbackImport}"`), "Saved-result reports and request feedback must share one module instance.");
 assert.match(read("app/entry-reliability.js"), /entry-reliability\.css\?v=20261016-1/);
 console.log("Release cache-consistency checks passed.");
