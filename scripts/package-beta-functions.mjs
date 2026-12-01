@@ -1,6 +1,6 @@
 import {readFileSync,readdirSync,writeFileSync} from 'node:fs';
 import {join,dirname,normalize} from 'node:path';
-const names=['beta-access','estimate-entry','coach-action','analyze-saved-food','adjust-leftovers','recipe-recreation','manage-byok','owner-access-status','manage-family-access','summarize-feedback','manage-referrals','owner-conversion-report','manage-welcome-template','founding-availability'];
+const names=['beta-access','process-beta-invitation-email','estimate-entry','coach-action','analyze-saved-food','adjust-leftovers','recipe-recreation','manage-byok','owner-access-status','manage-family-access','summarize-feedback','manage-referrals','owner-conversion-report','manage-welcome-template','founding-availability'];
 const shared=readdirSync('supabase/functions/_shared').filter(name=>/\.(mjs|ts)$/.test(name)).map(name=>({name:`_shared/${name}`,content:readFileSync(join('supabase/functions/_shared',name),'utf8')}));
 for(const file of shared){
  if(file.name==='_shared/beta-deployment.mjs')file.content=file.content.replace('= false','= true');
@@ -17,7 +17,7 @@ const packages=names.map(name=>{
   const dependency=shared.find(file=>file.name===path);
   if(!dependency)throw new Error(`Missing dependency ${path}`);files.push(dependency);
  }
- return {name:name==='beta-access'?name:`beta-${name}`,entrypoint_path:`${name}/index.ts`,verify_jwt:name!=='founding-availability',files};
+ return {name:['beta-access','process-beta-invitation-email'].includes(name)?name:`beta-${name}`,entrypoint_path:`${name}/index.ts`,verify_jwt:!['founding-availability','process-beta-invitation-email'].includes(name),files};
 });
 writeFileSync('/tmp/mealdaddy-beta-function-packages.json',JSON.stringify(packages));
 console.log(`${packages.length} beta-only function packages prepared; existing production function names are excluded.`);
