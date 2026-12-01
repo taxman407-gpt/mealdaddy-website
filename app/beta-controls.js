@@ -1,4 +1,4 @@
-import {supabase,invokeAuthenticated} from './supabase-client.js?v=20261201-1';
+import {supabase,invokeAuthenticated} from './supabase-client.js?v=20261201-2';
 import {betaSource,saveBetaSource} from './beta-connection.js';
 const banner=document.createElement('aside');banner.className='beta-banner';
 banner.textContent='PRIVATE BETA — Invited accounts only. Your real MealDaddy records stay with your account. No card or paid enrollment is required.';

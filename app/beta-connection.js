@@ -15,3 +15,17 @@ export function betaFunding(userId){
  if(source==='hosted_openai')return {storage:'beta_hosted',provider:'openai'};
  return source==='personal'?null:{storage:'beta_sponsor',provider:source==='sponsor_anthropic'?'anthropic':'gemini'};
 }
+export async function prepareBetaFunding(userId,readStatus){
+ const funding=betaFunding(userId);
+ if(!funding)return null;
+ const providerName={openai:'OpenAI',anthropic:'Claude',gemini:'Gemini'}[funding.provider];
+ const unavailableStatus=()=>connectionError(`${providerName} availability could not be verified. Check your connection and retry.`,'BETA_PROVIDER_READINESS_UNAVAILABLE',503);
+ const actionable=error=>[401,403,429].includes(Number(error?.status||error?.context?.status));
+ let result;
+ try{result=await readStatus();}catch(error){if(actionable(error))throw error;throw unavailableStatus();}
+ if(actionable(result?.error))throw result.error;
+ const ready=result?.data?.providers?.[funding.provider];
+ if(result?.error||result?.data?.ok!==true||typeof ready!=='boolean')throw unavailableStatus();
+ if(!ready)throw connectionError(`${providerName} is not configured for this beta. Choose another connection or contact Steve before requesting an estimate.`,'BETA_PROVIDER_UNAVAILABLE',503);
+ return funding;
+}

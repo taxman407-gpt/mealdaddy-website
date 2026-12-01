@@ -113,13 +113,23 @@ const helperEnd=builtApp.indexOf('const invokeMealEstimate =',helperStart);
 assert.ok(helperStart>=0&&helperEnd>helperStart);
 const explicitChoices=new Map();
 const invocations=[];
+const readinessRequests=[];
+let readinessResult={data:{ok:true,providers:{openai:true,anthropic:true,gemini:true}},error:null};
+let readinessError=null;
 let credentials={provider:'anthropic',model:'synthetic-model',key:'synthetic-personal-api-key'};
 let vaultReads=0;
 const betaContext={
  state:{membershipPlan:'core'},user:{id:owner},
  localStorage:{getItem:key=>explicitChoices.get(key)||null,setItem:(key,value)=>explicitChoices.set(key,value),removeItem:key=>explicitChoices.delete(key)},
  byokVault:{read:async()=>{vaultReads++;return credentials;}},
- invokeAuthenticated:async(name,options)=>{invocations.push({name,options});return {data:{ok:true},error:null};}
+ invokeAuthenticated:async(name,options)=>{
+  if(name==='beta-access'){
+   readinessRequests.push({name,options});
+   if(readinessError)throw readinessError;
+   return readinessResult;
+  }
+  invocations.push({name,options});return {data:{ok:true},error:null};
+ }
 };
 vm.runInNewContext(`${connectionSource}\n${builtApp.slice(helperStart,helperEnd)}\nglobalThis.memberForTest={prepareMemberAiConnection,invokeMemberAi,saveBetaSource};`,betaContext);
 const member=betaContext.memberForTest;
@@ -129,20 +139,75 @@ assert.equal(result.error.code,'AI_CONNECTION_REQUIRED');
 assert.equal(result.error.status,422);
 assert.equal(invocations.length,0);
 assert.equal(vaultReads,0);
+assert.equal(readinessRequests.length,0,'An absent choice must not make a readiness request.');
 for(const [source,provider] of [['sponsor_anthropic','anthropic'],['sponsor_gemini','gemini'],['hosted_openai','openai']]){
  const before=invocations.length;
+ const beforeReadiness=readinessRequests.length;
  member.saveBetaSource(owner,source);
  assert.equal(invocations.length,before,'Choosing a provider must not send a request.');
+ assert.equal(readinessRequests.length,beforeReadiness);
  result=await request();
  assert.equal(result.error,null);
  assert.equal(invocations.at(-1).options.body.byok.provider,provider);
  assert.equal(vaultReads,0);
+ assert.equal(readinessRequests.length,beforeReadiness+1);
+ assert.equal(readinessRequests.at(-1).options.body.action,'status');
 }
+
+// Known-unconfigured providers and unverifiable status fail before any estimate.
+for(const [source,provider,label] of [['sponsor_anthropic','anthropic','Claude'],['sponsor_gemini','gemini','Gemini'],['hosted_openai','openai','OpenAI']]){
+ member.saveBetaSource(owner,source);
+ const before=invocations.length;
+ readinessResult={data:{ok:true,providers:{[provider]:false}},error:null};
+ result=await request();
+ assert.equal(result.error.status,503);
+ assert.equal(result.error.code,'BETA_PROVIDER_UNAVAILABLE');
+ assert.match(result.error.message,new RegExp(`${label} is not configured`));
+ assert.equal(invocations.length,before,`${label} must not be invoked when unconfigured.`);
+ for(const invalid of [
+  {data:{ok:true,providers:{}},error:null},
+  {data:{ok:true,providers:{[provider]:'true'}},error:null},
+  {data:{ok:false,providers:{[provider]:true}},error:null},
+  {data:null,error:null},
+  {data:{ok:true,providers:{[provider]:true}},error:new Error('Status unavailable')}
+ ]){
+  readinessResult=invalid;
+  result=await request();
+  assert.equal(result.error.status,503);
+  assert.equal(result.error.code,'BETA_PROVIDER_READINESS_UNAVAILABLE');
+  assert.match(result.error.message,new RegExp(`${label} availability could not be verified`));
+  assert.equal(invocations.length,before);
+ }
+ readinessError=new Error('Readiness transport failed');
+ result=await request();
+ assert.equal(result.error.code,'BETA_PROVIDER_READINESS_UNAVAILABLE');
+ assert.equal(invocations.length,before);
+ readinessError=null;
+}
+
+// Authentication, access and rate-limit guidance must survive the readiness gate.
+member.saveBetaSource(owner,'sponsor_anthropic');
+for(const status of [401,403,429]){
+ const before=invocations.length;
+ const failure=Object.assign(new Error('Action required for this connection'),{status,code:'AUTH_OR_ACCESS_REQUIRED'});
+ readinessResult={data:null,error:failure};
+ result=await request();
+ assert.equal(result.error,failure);
+ assert.equal(invocations.length,before);
+ readinessError=failure;
+ result=await request();
+ assert.equal(result.error,failure);
+ assert.equal(invocations.length,before);
+ readinessError=null;
+}
+
 member.saveBetaSource(owner,'personal');
+const beforePersonalReadiness=readinessRequests.length;
 result=await request();
 assert.equal(result.error,null);
 assert.equal(vaultReads,1);
 assert.equal(invocations.at(-1).options.body.byok,credentials,'Core beta must honor an explicit personal-key selection.');
+assert.equal(readinessRequests.length,beforePersonalReadiness,'Personal keys do not depend on sponsor readiness.');
 credentials=null;
 const completedInvocations=invocations.length;
 result=await request();
@@ -153,4 +218,5 @@ member.saveBetaSource(owner,'');
 result=await request();
 assert.equal(result.error.code,'AI_CONNECTION_REQUIRED');
 assert.equal(invocations.length,completedInvocations);
-console.log('Built beta preflight: missing choices and keys never invoke AI; explicit Claude/Gemini/OpenAI choices route correctly; Core personal-key choice is honored; provider changes make no automatic calls.');
+assert.equal(readinessRequests.length,beforePersonalReadiness);
+console.log('Built beta preflight: missing choices, missing keys, unconfigured Claude/Gemini/OpenAI, malformed status, and readiness errors never invoke AI; configured choices route correctly; Core personal-key choice bypasses sponsor readiness; provider changes make no automatic calls.');

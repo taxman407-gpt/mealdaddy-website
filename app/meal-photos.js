@@ -1,5 +1,5 @@
 import { preparePrivateImage } from './private-image.js?v=20261004-1';
-import { photoValidationMessage } from './entry-reliability.js?v=20261016-1';
+import { photoValidationMessage } from './entry-reliability.js?v=20261201-1';
 
 export const maxMealPhotos = 4;
 export function mealPhotoPaths(estimate = {}) {

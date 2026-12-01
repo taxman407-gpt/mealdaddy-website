@@ -1,4 +1,4 @@
-const release = "20261201-v100";
+const release = "20261201-v101";
 const canonicalHost = "www.mealdaddy.ai";
 
 function isLocalHostname(hostname) {

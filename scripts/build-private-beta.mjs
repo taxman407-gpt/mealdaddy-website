@@ -31,10 +31,10 @@ client=client.replace('  const invokeWithToken =',`  const aiNames=new Set(['est
   const invokeWithToken =`);
 write('supabase-client.js',client);
 let app=read('app.js');
-app="import {betaFunding} from './beta-connection.js';\n"+app;
+app="import {prepareBetaFunding} from './beta-connection.js';\n"+app;
 const connectionPreflight='  const requiresPersonalKey = state.membershipPlan === "byo";';
 if(!app.includes(connectionPreflight))throw new Error('Beta AI connection preflight is missing from app.js.');
-app=app.replace(connectionPreflight,`  const funding = betaFunding(user.id);
+app=app.replace(connectionPreflight,`  const funding = await prepareBetaFunding(user.id, () => invokeAuthenticated('beta-access', { body: { action: 'status' } }));
   if (funding) return funding;
   const requiresPersonalKey = true;`);
 app=app.replace('async function loadMembership() {',`async function loadMembership() {
