@@ -1,4 +1,4 @@
-import {supabase,invokeAuthenticated} from './supabase-client.js?v=20261004-1';
+import {supabase,invokeAuthenticated} from './supabase-client.js?v=20261201-1';
 import {betaSource,saveBetaSource} from './beta-connection.js';
 const banner=document.createElement('aside');banner.className='beta-banner';
 banner.textContent='PRIVATE BETA — Invited accounts only. Your real MealDaddy records stay with your account. No card or paid enrollment is required.';
@@ -16,8 +16,14 @@ if(session && document.querySelector('#quick-entry')){
  review.addEventListener('click',()=>{const expanded=review.getAttribute('aria-expanded')!=='true';review.setAttribute('aria-expanded',String(expanded));review.textContent=expanded?'Hide plans':'Review plans';plans.hidden=!expanded;});
  const select=section.querySelector('select'),status=section.querySelector('[role="status"]');select.value=betaSource(session.user.id)||'';
  const {data,error}=await invokeAuthenticated('beta-access',{body:{action:'status'}});
- function showStatus(){const own=select.value==='personal';document.querySelector('#provider-settings').hidden=!own;status.textContent=error?error.message:select.value==='hosted_openai'?(data?.providers?.openai?'OpenAI selected. Your existing MealDaddy membership and AI cost limits apply.':'OpenAI is not configured. No other provider will be used.'):own?'Use the provider settings below to connect your personal key.':select.value?(data?.providers?.[select.value==='sponsor_anthropic'?'anthropic':'gemini']?'Selected. Usage remains subject to the sponsor allowance.':'Selected provider is waiting for its sponsor API credentials. Your meals can still be saved.'):'Choose a connection before requesting AI analysis.';}
- select.addEventListener('change',()=>{try{saveBetaSource(session.user.id,select.value);showStatus();}catch(error){status.textContent=error.message;}});showStatus();
+ function showStatus(){const own=select.value==='personal';document.querySelector('#provider-settings').hidden=!own;status.textContent=error?error.message:select.value==='hosted_openai'?(data?.providers?.openai?'OpenAI selected. Your existing MealDaddy membership and AI cost limits apply.':'OpenAI is not configured. No other provider will be used.'):own?'Use the provider settings below to connect your personal key.':select.value?(data?.providers?.[select.value==='sponsor_anthropic'?'anthropic':'gemini']?'Selected. Usage remains subject to the sponsor allowance.':'Selected provider is waiting for its sponsor API credentials. Choose another connection or contact Steve before requesting an estimate.'):'Choose a connection before requesting AI analysis. Your meal draft will be kept until you are ready.';}
+ select.addEventListener('change',()=>{
+  try{
+   saveBetaSource(session.user.id,select.value);showStatus();
+   // Refresh recovery controls only. Selecting a provider never sends a backlog of requests.
+   window.dispatchEvent(new CustomEvent('mealdaddy:beta-connection-changed',{detail:{source:betaSource(session.user.id)}}));
+  }catch(error){select.value=betaSource(session.user.id)||'';status.textContent=error.message;}
+ });showStatus();
  // Membership loading may change visibility after this module has mounted.
  new MutationObserver(()=>{const panel=document.querySelector('#provider-settings');const expected=select.value!=='personal';if(panel.hidden!==expected)panel.hidden=expected;}).observe(document.querySelector('#provider-settings'),{attributes:true,attributeFilter:['hidden']});
 }

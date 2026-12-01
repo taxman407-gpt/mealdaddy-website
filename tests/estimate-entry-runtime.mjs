@@ -18,7 +18,7 @@ const owner = '00000000-0000-4000-8000-000000000001';
 const baseNutrients = Object.fromEntries(contract.nutrientFields.map((field) => [field, 0]));
 function component(name, calories, extras = {}) { return { ...baseNutrients, name, calories, evidence_type: 'description_estimate', confidence: 'medium', inflammation_score: 3, inflammation_impact: 'neutral', inflammation_note: 'Test estimate.', ...extras }; }
 function answer(components) { return { ...baseNutrients, components, entry_description: 'Synthetic meal', photo_quality: { suitable: true, reason: '' }, photo_description: '', description_reconciliation_note: '', label_detected: false, label_food: {}, inflammation_score: 3, inflammation_summary: 'Test estimate.', confidence: 'medium', note: 'Synthetic fixture.' }; }
-async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind = 'meal', status = 'pending_estimate', response = answer([component('1 oz vinaigrette', 45)]), stale = false, mfa = true, adult = true, ownRow = true, body = {}, authorization = true, plan = "core", enableByok = false, hostedConfigured = true, cloudEnabled = false, cloudRecord = null, masterSecret = "", sponsorEnabled=false, sponsorAllowed=true } = {}) {
+async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind = 'meal', status = 'pending_estimate', response = answer([component('1 oz vinaigrette', 45)]), providerOutput, providerTruncated = false, stale = false, mfa = true, adult = true, ownRow = true, body = {}, authorization = true, plan = "core", enableByok = false, hostedConfigured = true, cloudEnabled = false, cloudRecord = null, masterSecret = "", sponsorEnabled=false, sponsorAllowed=true } = {}) {
   let handler;
   let providerCalls = 0, photoDownloads = 0, writes = 0, settlements = 0;
   let submitted;
@@ -65,19 +65,22 @@ async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind 
     Deno: { env: { get(name) { if(name === 'ENABLE_BYOK_CLOUD') return cloudEnabled ? 'true' : 'false'; if(name === 'BYOK_VAULT_MASTER_KEY') return masterSecret; if(name === 'ENABLE_BYOK') return enableByok ? 'true' : 'false'; if(name === 'OPENAI_API_KEY' && !hostedConfigured) return undefined; return name === 'SUPABASE_URL' ? 'https://synthetic.example.test' : name === 'SUPABASE_PUBLISHABLE_KEYS' ? '{}' : 'test-value'; } }, serve(fn) { handler = fn; } },
     AbortSignal, crypto: webcrypto, TextEncoder, Uint8Array, Response, Request, Blob, URL, btoa, atob,
     fetch: async (url, options) => {
-      assert.ok(['https://api.openai.com/v1/responses','https://api.anthropic.com/v1/messages'].includes(url));
+      assert.ok(['https://api.openai.com/v1/responses','https://api.anthropic.com/v1/messages','https://generativelanguage.googleapis.com/v1beta/models/explicit-sponsored-gemini-model:generateContent'].includes(url));
       providerCalls += 1;
       submitted = JSON.parse(options.body);
       if (stale) { row.description = 'A newer saved edit'; row.nutrition_estimate = { input_authority: 'edited_text', edit_revision: 'new-revision' }; }
-      if(url.includes("anthropic")) return Response.json({content:[{type:"text",text:JSON.stringify(response)}],usage:{input_tokens:100,output_tokens:100}});
-      return new Response(JSON.stringify({ usage: { input_tokens: 100, output_tokens: 100 }, output: [{ content: [{ type: 'output_text', text: JSON.stringify(response) }] }] }), { status: 200 });
+      const text = providerOutput ?? JSON.stringify(response);
+      if(url.includes("anthropic")) return Response.json({content:[{type:"text",text}],stop_reason:providerTruncated?'max_tokens':'end_turn',usage:{input_tokens:100,output_tokens:100}});
+      if(url.includes("generativelanguage.googleapis.com")) return Response.json({candidates:[{content:{parts:[{text}]},finishReason:providerTruncated?'MAX_TOKENS':'STOP'}],usageMetadata:{promptTokenCount:100,candidatesTokenCount:100}});
+      return new Response(JSON.stringify({ usage: { input_tokens: 100, output_tokens: 100 }, output: [{ content: [{ type: 'output_text', text }] }] }), { status: 200 });
     }
   };
-  context.createSponsoredBetaConnection = options => createSponsoredBetaConnection({...options,env:name=>({ENABLE_SPONSORED_BETA:String(sponsorEnabled),BETA_ANTHROPIC_API_KEY:"synthetic-sponsor-key",BETA_ANTHROPIC_MODEL:"explicit-sponsored-model"})[name],fetchImpl:context.fetch});
+  context.createSponsoredBetaConnection = options => createSponsoredBetaConnection({...options,env:name=>({ENABLE_SPONSORED_BETA:String(sponsorEnabled),BETA_ANTHROPIC_API_KEY:"synthetic-sponsor-key",BETA_ANTHROPIC_MODEL:"explicit-sponsored-model",BETA_GEMINI_API_KEY:"synthetic-gemini-sponsor-key",BETA_GEMINI_MODEL:"explicit-sponsored-gemini-model"})[name],fetchImpl:context.fetch});
   context.callByokProvider = (credentials, request) => callByokProvider(credentials, request, context.fetch);
   vm.runInNewContext(source, context);
   const result = await handler(new Request('https://synthetic.example.test/estimate-entry', { method: 'POST', headers: authorization ? { authorization: 'Bearer synthetic-not-a-real-token', 'content-type': 'application/json' } : { 'content-type': 'application/json' }, body: JSON.stringify({ entryId: row.id, ...body }) }));
-  return { status: result.status, payload: await result.json(), row, providerCalls, photoDownloads, writes, settlements, submitted };
+  const persisted = await client.from('ledger_entries').select('id,status,nutrition_estimate').eq('id',row.id).eq('user_id',owner).maybeSingle();
+  return { status: result.status, payload: await result.json(), row, persistedRow: persisted.data, providerCalls, photoDownloads, writes, settlements, submitted };
 }
 
 let r = await exercise();
@@ -179,17 +182,41 @@ for (const options of [{cloudEnabled:false},{cloudRecord:null},{masterSecret:bto
 }
 console.log("Cloud estimator: selected encrypted key, missing/disabled/wrong-key rejection, no hosted fallback or key persistence passed.");
 
-r = await exercise({hostedConfigured:false,sponsorEnabled:true,body:{byok:{storage:'beta_sponsor',provider:'anthropic'}}});
-assert.equal(r.status,200);assert.equal(r.providerCalls,1);
-assert.equal(r.row.nutrition_estimate.ai_billing,'beta_sponsor');
-assert.equal(r.row.nutrition_estimate.ai_provider,'anthropic');
-assert.equal(r.payload.remainingBudgetMicros,null);
-assert.ok(!JSON.stringify(r.row).includes('synthetic-sponsor-key'));
+for(const [provider,model] of [['anthropic','explicit-sponsored-model'],['gemini','explicit-sponsored-gemini-model']]) {
+ r = await exercise({description:'Synthetic chicken and vegetables',response:answer([component('Chicken',240,{protein_g:40}),component('Vegetables',60,{protein_g:2,fiber_g:4})]),hostedConfigured:false,sponsorEnabled:true,body:{byok:{storage:'beta_sponsor',provider}}});
+ assert.equal(r.status,200);assert.equal(r.payload.ok,true);assert.equal(r.providerCalls,1);
+ assert.equal(r.writes,1);assert.equal(r.row.status,'estimated');
+ assert.equal(r.row.nutrition_estimate.calories,300);
+ assert.equal(r.row.nutrition_estimate.protein_g,42);
+ assert.equal(r.row.nutrition_estimate.fiber_g,4);
+ assert.equal(r.row.nutrition_estimate.ai_billing,'beta_sponsor');
+ assert.equal(r.row.nutrition_estimate.ai_provider,provider);
+ assert.equal(r.row.nutrition_estimate.ai_model,model);
+ assert.equal(r.payload.remainingBudgetMicros,null);
+ assert.notEqual(r.persistedRow,r.row);
+ assert.equal(r.persistedRow.status,'estimated');
+ assert.deepEqual(r.persistedRow.nutrition_estimate,r.row.nutrition_estimate);
+ assert.ok(!JSON.stringify(r.persistedRow).includes('synthetic-sponsor-key'));
+ assert.ok(!JSON.stringify(r.persistedRow).includes('synthetic-gemini-sponsor-key'));
+ if(provider==='gemini') {
+  assert.equal(r.submitted.generationConfig.responseMimeType,'application/json');
+  assert.ok(r.submitted.generationConfig.responseJsonSchema.required.includes('protein_g'));
+  assert.equal(r.submitted.contents[0].role,'user');
+ }
+ for(const failure of [{providerOutput:'{"calories":',providerTruncated:true},{providerOutput:''}]) {
+  const metadata={input_authority:'edited_text',edit_revision:'retry-fixture'};
+  const failed=await exercise({...failure,metadata,hostedConfigured:false,sponsorEnabled:true,body:{byok:{storage:'beta_sponsor',provider}}});
+  assert.equal(failed.providerCalls,1);assert.equal(failed.status,502);
+  assert.notEqual(failed.payload.ok,true);assert.equal(failed.writes,0);
+  assert.equal(failed.persistedRow.status,'pending_estimate');
+  assert.deepEqual(failed.persistedRow.nutrition_estimate,metadata);
+ }
+}
 for(const options of [{sponsorEnabled:false},{sponsorAllowed:false},{body:{byok:{storage:'beta_sponsor',provider:'anthropic',key:'personal-key'}}}]){
  r = await exercise({hostedConfigured:false,sponsorEnabled:true,body:{byok:{storage:'beta_sponsor',provider:'anthropic'}},...options});
  assert.ok(r.status>=400);assert.equal(r.providerCalls,0);assert.equal(r.writes,0);
 }
-console.log('Sponsored estimator: explicit Claude path, sponsor billing, no key persistence, disabled/denied/ambiguous funding blocked.');
+console.log('Sponsored estimator: Claude/Gemini persisted results, fresh reads, sponsor billing, truncated/empty output rejection, no key persistence, disabled/denied/ambiguous funding blocked.');
 
 // Explicit photo review analyzes all attached views once, retaining the restaurant context.
 const photos = [`${owner}/front.jpg`, `${owner}/side.jpg`];

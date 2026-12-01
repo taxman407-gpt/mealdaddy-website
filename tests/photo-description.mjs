@@ -20,7 +20,12 @@ assert.match(edge, /entryDescription: finalDescription/);
 assert.match(edge, /unchangedEntryUpdate\(admin, user\.id, entry/);
 assert.match(edge, /needsPhotoDescription/);
 assert.match(app, /estimateData\?\.entryDescription/);
-assert.match(app, /entry\.description\.trim\(\)\.toLowerCase\(\) === "meal photo"/);
+// Pending photo entries use the same explicit recovery controls as other meals.
+// Merely opening the app must not send historical photos for another paid analysis.
+assert.match(app, /data-retry-estimate/);
+assert.match(app, /loadPendingEstimatePage/);
+const startup = app.slice(app.lastIndexOf("\ntry {\n  await restoreQuickDraft();"));
+assert.doesNotMatch(startup, /estimatePendingEntries\s*\(/);
 assert.match(app, /descriptionReconciliationNote/);
 
 const clarifiedPhotoEstimate = applyComponentTotals({
