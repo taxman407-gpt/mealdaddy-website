@@ -1,4 +1,4 @@
-import {invokeAuthenticated,requireSession} from './supabase-client.js?v=20261201-2';
+import {invokeAuthenticated,requireSession} from './supabase-client.js?v=20261201-3';
 
 if(!await requireSession())throw new Error('Sign in required.');
 const root=document.querySelector('#beta-admin-root');

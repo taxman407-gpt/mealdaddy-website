@@ -6,7 +6,8 @@ import { createDraftNavigation } from "./draft-navigation.js?v=20261022-1";
 import { reviewedPhotoDescription } from "./photo-review.js?v=20261022-1";
 import { createMealDrafts } from "./meal-drafts.js?v=20261021-1";
 import { splitMealPortion, mealDescriptionWithPortion, scaleSavedMealPortion } from "./meal-portion.js?v=20261021-1";
-import { invokeAuthenticated, supabase, requireSession } from "./supabase-client.js?v=20261201-2";
+import { invokeAuthenticated, supabase, requireSession } from "./supabase-client.js?v=20261201-3";
+import { reportSavedEstimate } from "./entry-reliability.js?v=20261201-2";
 import { buildProteinGuidance } from "./feedback-guidance.js?v=20261004-1";
 import { adaptiveHydrationGuidance } from "./adaptive-hydration.js?v=20261004-1";
 import { entryDateDisplayLabel, localDateValue as localEntryDateValue, occurredAtForEntryDate, quickDateOptions } from "./entry-date.js?v=20260813-4";
@@ -413,6 +414,30 @@ async function verifySavedEstimate(entryId) {
   return data;
 }
 
+function reconcileSavedEstimate(savedEntry) {
+  if (!hasUsableSavedEstimate(savedEntry)) return;
+  const wasPending = [...state.entries, ...state.recentEntries, ...state.pendingEntries]
+    .some((entry) => entry.id === savedEntry.id && entry.status === "pending_estimate");
+  const reconcile = (entries) => entries.map((entry) => entry.id === savedEntry.id ? { ...entry, ...savedEntry } : entry);
+  state.entries = reconcile(state.entries);
+  state.recentEntries = reconcile(state.recentEntries);
+  state.pendingEntries = state.pendingEntries.filter((entry) => entry.id !== savedEntry.id);
+  if (wasPending) state.pendingEstimateCount = Math.max(0, state.pendingEstimateCount - 1);
+  state.estimateFailures.delete(savedEntry.id);
+  renderLedger();
+  renderTotals();
+}
+
+async function removeSavedDraft(key) {
+  try { await mealDrafts.remove(key); return true; }
+  catch { return false; }
+}
+
+async function refreshLedgerAfterSave() {
+  try { await loadLedger(); return true; }
+  catch { return false; }
+}
+
 async function restoreByokSettings() {
   try {
     const cloud = localStorage.getItem(`mealdaddy-byok-source:${user.id}`) === "cloud";
@@ -468,8 +493,8 @@ $("#byok-remove-cloud").addEventListener("click", async () => {
   $("#byok-status").textContent = error ? "Account connection could not be removed." : "Account key removed. Select or save a connection before using AI. Device keys were not selected automatically.";
 });
 
-async function retryEstimateEntry(entryId, { announceStart = true, announceSuccess = true } = {}) {
-  const entry = entryById(entryId);
+async function retryEstimateEntry(entryId, { announceStart = true, announceSuccess = true, savedEntry = null } = {}) {
+  const entry = savedEntry?.id === entryId ? savedEntry : entryById(entryId);
   if (!entry || entry.status !== "pending_estimate" || state.estimatingEntryIds.has(entryId)) return false;
   const subject = entry.kind === "hydration" ? "Drink" : "Meal";
   state.estimatingEntryIds.add(entryId);
@@ -482,18 +507,18 @@ async function retryEstimateEntry(entryId, { announceStart = true, announceSucce
     if (error) {
       // A timed-out browser wait or accounting failure may follow a successful write.
       try {
-        await verifySavedEstimate(entryId);
-        await loadLedger();
+        reconcileSavedEstimate(await verifySavedEstimate(entryId));
+        await refreshLedgerAfterSave();
         if (announceSuccess) toast(`${subject} estimate saved for its logged date.`);
         return true;
       } catch { /* Keep the original actionable failure if the row is still unfinished. */ }
       await handleEstimateFailure(error, subject, "saved", entryId);
       return false;
     }
-    await verifySavedEstimate(entryId);
+    reconcileSavedEstimate(await verifySavedEstimate(entryId));
     state.estimateFailures.delete(entryId);
     $("#estimate-membership-prompt").hidden = true;
-    await loadLedger();
+    await refreshLedgerAfterSave();
     if (data?.labelCandidate && state.savedFoodsApi) showLabelSavePrompt(data.labelCandidate, null);
     if (announceSuccess) toast(`${subject} estimate saved for its logged date.`);
     return true;
@@ -3071,22 +3096,30 @@ $("#ledger-list").addEventListener("submit", async (event) => {
     }));
     const description = reviewedPhotoDescription(entry.description, decisions);
     button.disabled = true;
+    try { await prepareMemberAiConnection(); }
+    catch (error) {
+      saveOpenEditDrafts();
+      status.textContent = `${error.message} Your correction is still here and has not been saved.`;
+      button.disabled = false;
+      return;
+    }
     const nutrition_estimate = {
       input_authority: "edited_text", edit_revision: crypto.randomUUID(),
       ...photoMetadata(entry.nutrition_estimate),
       ...(entry.nutrition_estimate.favorite_origin ? { favorite_origin: entry.nutrition_estimate.favorite_origin } : {}),
       photo_decisions: decisions
     };
+    const changes = { description, nutrition_estimate, status: "pending_estimate" };
     // Compare-and-swap also prevents a second click or another tab from replacing a newer edit.
     const { data, error } = await supabase.from("ledger_entries")
-      .update({ description, nutrition_estimate, status: "pending_estimate" })
+      .update(changes)
       .eq("id", entry.id).eq("user_id", user.id).eq("description", entry.description)
       .eq("status", entry.status).eq("kind", entry.kind)
       .eq("nutrition_estimate", JSON.stringify(entry.nutrition_estimate)).select("id").maybeSingle();
     if (error || !data) throw new Error(error?.message || "This meal changed. Reload it before applying the correction.");
-    await mealDrafts.remove(`photo-review:${entry.id}`);
-    await loadLedger();
-    await retryEstimateEntry(entry.id, { announceStart: false });
+    await removeSavedDraft(`photo-review:${entry.id}`);
+    await refreshLedgerAfterSave();
+    await retryEstimateEntry(entry.id, { announceStart: false, savedEntry: { ...entry, ...changes } });
   } catch (error) { status.textContent = error.message; button.disabled = false; }
 });
 
@@ -3123,6 +3156,8 @@ $("#ledger-list").addEventListener("submit", async (event) => {
   if (analyzePhotos) scaledPortion = null;
   const descriptionChanged = description !== entry.description;
   const kindChanged = targetKind !== entry.kind;
+  const estimateHydration = targetKind === "hydration" && hydrationNeedsNutritionEstimate(description);
+  const needsEstimate = estimateHydration || (targetKind === "meal" && !scaledPortion && (descriptionChanged || kindChanged || analyzePhotos));
   const saveButton = form.querySelector('button[type="submit"]');
   if (saveButton.disabled) return;
   saveButton.disabled = true;
@@ -3133,6 +3168,17 @@ $("#ledger-list").addEventListener("submit", async (event) => {
   };
   const uploadedPhotos = [];
   const photoStatus = form.querySelector('[data-meal-photo-status]');
+  if (needsEstimate) {
+    try { await prepareMemberAiConnection(); }
+    catch (error) {
+      saveOpenEditDrafts();
+      const message = `${error.message} Your changes are still here and have not been saved.`;
+      if (photoStatus) photoStatus.textContent = message;
+      toast(message);
+      saveButton.disabled = false;
+      return;
+    }
+  }
   try {
     if (files.length) {
       if (photoStatus) photoStatus.textContent = "Uploading photos…";
@@ -3142,7 +3188,6 @@ $("#ledger-list").addEventListener("submit", async (event) => {
     if (photoStatus) photoStatus.textContent = error.message;
     toast(error.message); saveButton.disabled = false; return;
   }
-  const estimateHydration = targetKind === "hydration" && hydrationNeedsNutritionEstimate(description);
   if (targetKind === "hydration") {
     changes.nutrition_estimate = { ounces };
     changes.status = estimateHydration ? "pending_estimate" : "estimated";
@@ -3191,13 +3236,13 @@ $("#ledger-list").addEventListener("submit", async (event) => {
     return;
   }
   draftNavigation.close(`edit:${entry.id}`);
-  await mealDrafts.remove(`edit:${entry.id}`);
-  await loadLedger();
+  await removeSavedDraft(`edit:${entry.id}`);
+  await refreshLedgerAfterSave();
   if (scaledPortion) {
     toast("Portion updated using your saved nutrition values.");
   } else if ((targetKind === "meal" && (descriptionChanged || kindChanged || analyzePhotos)) || estimateHydration) {
     toast(targetKind === "hydration" ? "Drink updated. Estimating its nutrition..." : "Meal updated. Recalculating nutrition...");
-    await retryEstimateEntry(entry.id, { announceStart: false });
+    await retryEstimateEntry(entry.id, { announceStart: false, savedEntry: { ...entry, ...changes } });
   } else if (targetKind === "hydration") {
     toast(`Hydration updated: ${ounces} fl oz.`);
   } else {
@@ -3408,7 +3453,8 @@ $("#entry-form").addEventListener("submit", async (event) => {
     // Once the ledger insert succeeds, this is an attached private photo rather than an orphan.
     // Estimate retries and after-meal comparisons rely on the retained path.
     photoAttachedToEntry = Boolean(photoPath);
-    await mealDrafts.remove("quick");
+    // Local cleanup and display refreshes cannot interrupt the saved entry's estimate.
+    await removeSavedDraft("quick");
     quickRequestId = crypto.randomUUID();
     input.value = "";
     restaurantQuickContext = null;
@@ -3418,7 +3464,7 @@ $("#entry-form").addEventListener("submit", async (event) => {
     $("#photo-input").value = "";
     $("#meal-label").value = defaultMealLabel();
     resetQuickEntryDate();
-    await loadLedger();
+    await refreshLedgerAfterSave();
     if (kind === "meal" || estimateHydration) {
       toast(kind === "hydration" ? `Drink saved${dateSuffix}. Estimating its nutrition...` : wantsFavorite ? `Meal saved${dateSuffix}. Building your Favorite Meal...` : `Meal saved${dateSuffix}. Estimating nutrition...`);
       state.estimatingEntryIds.add(savedEntry.id);
@@ -3436,16 +3482,19 @@ $("#entry-form").addEventListener("submit", async (event) => {
       } finally {
         state.estimatingEntryIds.delete(savedEntry.id);
       }
-      await loadLedger();
       let persistedEstimate = null;
       try {
         persistedEstimate = await verifySavedEstimate(savedEntry.id);
+        reconcileSavedEstimate(persistedEstimate);
       } catch (verificationError) {
         estimateError ||= verificationError;
       }
+      await refreshLedgerAfterSave();
       if (!persistedEstimate) {
-        await handleEstimateFailure(estimateError, kind === "hydration" ? "Drink" : "Meal", "saved", savedEntry.id);
+        const message = await handleEstimateFailure(estimateError, kind === "hydration" ? "Drink" : "Meal", "saved", savedEntry.id);
+        reportSavedEstimate({ entryId: savedEntry.id, message });
       } else {
+        reportSavedEstimate({ entryId: savedEntry.id, savedEntry: persistedEstimate, data: estimateData });
         $("#estimate-membership-prompt").hidden = true;
         const reconciledDescription = estimateData?.entryDescription || description;
         if (wantsFavorite && estimateData?.estimate && state.savedFoodsApi) {

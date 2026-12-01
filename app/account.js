@@ -2,7 +2,7 @@ import { initializeDiagnosticsControl } from "./optional-diagnostics.js?v=202610
 import { initializeReferrals } from "./referrals.js?v=20261022-1";
 import { createByokVault } from "./byok-vault.js?v=20261022-1";
 import { lifetimeAccess, addUtcYears } from "./membership-policy.mjs?v=20261022-1";
-import { invokeAuthenticated, supabase, requireSession } from "./supabase-client.js?v=20261201-2";
+import { invokeAuthenticated, supabase, requireSession } from "./supabase-client.js?v=20261201-3";
 import { clearLocalSavedFoods, getDeviceSavedFoods } from "./saved-foods-store.js?v=20260929-1";
 import { metricLabel, normalizeMetricOrder, normalizeOptionalMetrics } from "./metric-order.js?v=20261004-3";
 

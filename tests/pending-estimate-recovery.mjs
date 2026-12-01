@@ -26,7 +26,7 @@ function runtime(names, context = {}) {
 
 // Execute the actual Quick Log listener with a missing selected connection.
 // No ledger write, upload, request identity reset, or draft removal is permitted.
-async function quickLog({ kind = "meal", hasConnection = false, photo = true, overlap = false } = {}) {
+async function quickLog({ kind = "meal", hasConnection = false, photo = true, overlap = false, draftFailure = false, ledgerFailure = false, persisted = true, duplicate = false } = {}) {
   const counters = { insert: 0, upload: 0, provider: 0, draftSave: 0, draftRemove: 0, preflight: 0 };
   const originalPhoto = photo ? { type: "image/jpeg", size: 25, name: "synthetic.jpg" } : null;
   const input = { value: kind === "hydration" ? "16 oz plain water" : "Synthetic meal description" };
@@ -45,9 +45,14 @@ async function quickLog({ kind = "meal", hasConnection = false, photo = true, ov
   elements.set("#entry-form", form);
   const state = { ...newState(), photo: originalPhoto, savedFoodsApi: null, skipSavedFoodMatch: false };
   let inserted;
+  let ledgerWrites = 0;
+  const duplicateFilters = [];
   let releasePreflight;
   const preflightGate = new Promise(resolve => { releasePreflight = resolve; });
-  const scope = runtime(["setQuickLogBusy", "preflightQuickLogEstimate", "showQuickLogAnalysisBlocker"], {
+  const confirmations = [];
+  const failures = [];
+  const renders = { ledger: 0, totals: 0 };
+  const scope = runtime(["setQuickLogBusy", "preflightQuickLogEstimate", "showQuickLogAnalysisBlocker", "removeSavedDraft", "refreshLedgerAfterSave", "hasUsableSavedEstimate", "reconcileSavedEstimate"], {
     state, user: { id: owner }, quickRequestId: "retained-request-id", quickLogSubmitting: false, restaurantQuickContext: null,
     $: selector => elements.get(selector) || null,
     document: { createElement: () => ({ setAttribute() {} }) },
@@ -62,18 +67,23 @@ async function quickLog({ kind = "meal", hasConnection = false, photo = true, ov
     },
     saveQuickDraft() { counters.draftSave += 1; },
     hideSavedFoodMatchPrompt() {}, mealPhotoValidationMessage: () => "",
-    toast() {}, renderLedger() {}, renderPendingPhotos() {}, resetQuickEntryDate() {}, loadLedger: async () => {},
+    toast() {}, renderLedger() { renders.ledger += 1; }, renderTotals() { renders.totals += 1; }, renderPendingPhotos() {}, resetQuickEntryDate() {}, loadLedger: async () => { if (ledgerFailure) throw new Error("Ledger refresh unavailable"); },
     mealLabels: new Set(["Lunch"]), defaultMealLabel: () => "Lunch", crypto: { randomUUID: () => "next-request-id" },
-    mealDrafts: { async remove() { counters.draftRemove += 1; } },
+    mealDrafts: { async remove() { counters.draftRemove += 1; if (draftFailure) throw new Error("Local draft cleanup unavailable"); } },
     async uploadMealPhotos() { counters.upload += 1; return ["synthetic-photo-path"]; },
     supabase: {
       storage: { from: () => ({ remove: async () => ({ error: null }) }) },
       from() {
-        return { insert(payload) { counters.insert += 1; inserted = payload; return { select: () => ({ single: async () => ({ data: { id: "new-entry" }, error: null }) }) }; } };
+        return {
+          insert(payload) { counters.insert += 1; inserted = payload; if (!duplicate) ledgerWrites += 1; return { select: () => ({ single: async () => duplicate ? { data: null, error: { code: "23505" } } : { data: { id: "new-entry" }, error: null } }) }; },
+          select() { const query = { eq(key, value) { duplicateFilters.push([key, value]); return query; }, async maybeSingle() { return { data: { id: "new-entry", description: input.value.trim(), kind, nutrition_estimate: { ...nutrients } }, error: null }; } }; return query; }
+        };
       }
     },
     async invokeMealEstimate() { counters.provider += 1; return { data: { ok: true, estimate: { ...nutrients } }, error: null }; },
-    async verifySavedEstimate() { return { id: "new-entry", status: "estimated", nutrition_estimate: { ...nutrients } }; }
+    async verifySavedEstimate() { if (!persisted) throw new Error("Saved estimate is still pending"); return { id: "new-entry", status: "estimated", nutrition_estimate: { ...nutrients } }; },
+    reportSavedEstimate: confirmation => confirmations.push(confirmation),
+    handleEstimateFailure: async error => { failures.push(error.message); return error.message; }
   });
   const start = source.indexOf('$("#entry-form").addEventListener("submit", async (event) => {');
   const end = source.indexOf("\nasync function estimatePendingEntries()", start);
@@ -91,7 +101,7 @@ async function quickLog({ kind = "meal", hasConnection = false, photo = true, ov
   }
   await first;
   assert.equal(scope.quickLogSubmitting, false);
-  return { counters, inserted, input, form, state, scope, elements, originalPhoto };
+  return { counters, inserted, input, form, state, scope, elements, originalPhoto, confirmations, failures, ledgerWrites, duplicateFilters, renders };
 }
 let result = await quickLog();
 assert.deepEqual(result.counters, { insert: 0, upload: 0, provider: 0, draftSave: 1, draftRemove: 0, preflight: 1 });
@@ -107,6 +117,24 @@ assert.equal(result.counters.provider, 0);
 assert.equal(result.counters.insert, 1);
 assert.equal(result.inserted.status, "estimated");
 assert.equal(result.counters.draftRemove, 1);
+
+for (const failure of [{ draftFailure: true }, { ledgerFailure: true }, { draftFailure: true, ledgerFailure: true }]) {
+  result = await quickLog({ hasConnection: true, photo: false, ...failure });
+  assert.equal(result.counters.insert, 1);
+  assert.equal(result.counters.provider, 1, "Post-save cleanup and refresh errors cannot prevent the estimate request");
+  assert.equal(result.confirmations[0].savedEntry.status, "estimated");
+  assert.equal(result.failures.length, 0);
+  assert.equal(result.renders.totals, 1, "Verified Quick Log completion renders totals even when refresh fails");
+}
+result = await quickLog({ hasConnection: true, photo: false, persisted: false });
+assert.equal(result.counters.provider, 1);
+assert.equal(result.confirmations[0].savedEntry, undefined, "HTTP success cannot confirm a pending saved row");
+assert.match(result.confirmations[0].message, /still pending/);
+result = await quickLog({ hasConnection: true, photo: false, duplicate: true });
+assert.equal(result.ledgerWrites, 0, "A restored already-saved request cannot create another ledger row");
+assert.equal(result.confirmations[0].savedEntry.id, "new-entry");
+assert.ok(result.duplicateFilters.some(([key, value]) => key === "user_id" && value === owner));
+assert.ok(result.duplicateFilters.some(([key, value]) => key === "client_request_id" && value === "retained-request-id"));
 
 result = await quickLog({ hasConnection: true, overlap: true });
 assert.equal(result.counters.preflight, 1);
@@ -134,24 +162,25 @@ assert.equal((await verifier.verifySavedEstimate(oldEntry.id)).id, oldEntry.id);
 assert.ok(filters.some(([key, value]) => key === "user_id" && value === owner), "Verification stays account-scoped");
 
 // Execute retry behavior against a mock backend that can return 200 without saving.
-async function retry({ persisted = false, errorAfterWrite = false } = {}) {
-  const state = { ...newState(), pendingEntries: [{ ...oldEntry }] };
+async function retry({ persisted = false, errorAfterWrite = false, ledgerFailure = false, staleLocalEntry = false } = {}) {
+  const state = { ...newState(), recentEntries: [{ ...oldEntry }], pendingEntries: [{ ...oldEntry }], pendingEstimateCount: 1 };
   const messages = [], failures = [];
+  const renders = { ledger: 0, totals: 0 };
   let invocations = 0;
-  const scope = runtime(["hasUsableSavedEstimate", "verifySavedEstimate", "retryEstimateEntry"], {
-    state, user: { id: owner }, $: () => ({ hidden: false }), renderLedger() {},
-    entryById: id => state.pendingEntries.find(entry => entry.id === id),
+  const scope = runtime(["hasUsableSavedEstimate", "verifySavedEstimate", "reconcileSavedEstimate", "refreshLedgerAfterSave", "retryEstimateEntry"], {
+    state, user: { id: owner }, $: () => ({ hidden: false }), renderLedger() { renders.ledger += 1; }, renderTotals() { renders.totals += 1; },
+    entryById: id => staleLocalEntry ? { ...oldEntry, status: "estimated" } : state.pendingEntries.find(entry => entry.id === id),
     prepareMemberAiConnection: async () => ({ storage: "beta_sponsor", provider: "anthropic" }),
     async invokeMealEstimate() {
       invocations += 1;
       return { data: { ok: true, estimate: { ...nutrients } }, error: errorAfterWrite ? new Error("Browser wait timed out") : null };
     },
     supabase: { from() { const query = { select() { return query; }, eq() { return query; }, async maybeSingle() { return { data: { ...oldEntry, status: persisted ? "estimated" : "pending_estimate", nutrition_estimate: persisted ? { ...nutrients } : {} }, error: null }; } }; return query; } },
-    loadLedger: async () => {}, toast: message => messages.push(message),
+    loadLedger: async () => { if (ledgerFailure) throw new Error("Ledger refresh unavailable"); }, toast: message => messages.push(message),
     handleEstimateFailure: async error => failures.push(error.message)
   });
-  const completed = await scope.retryEstimateEntry(oldEntry.id, { announceStart: false });
-  return { completed, invocations, messages, failures, state };
+  const completed = await scope.retryEstimateEntry(oldEntry.id, { announceStart: false, ...(staleLocalEntry ? { savedEntry: oldEntry } : {}) });
+  return { completed, invocations, messages, failures, state, renders };
 }
 result = await retry();
 assert.equal(result.completed, false);
@@ -164,6 +193,28 @@ assert.equal(result.completed, true, "A saved result survives a later transport/
 assert.equal(result.invocations, 1);
 assert.match(result.messages[0], /logged date/);
 assert.doesNotMatch(result.messages[0], /today/);
+result = await retry({ persisted: true, ledgerFailure: true, staleLocalEntry: true });
+assert.equal(result.completed, true, "A committed edit can estimate despite its stale local row and failed refresh");
+assert.equal(result.invocations, 1);
+assert.equal(result.failures.length, 0);
+assert.equal(result.state.pendingEntries.length, 0, "Verified completion removes stale Retry rows even when refresh fails");
+assert.equal(result.state.pendingEstimateCount, 0);
+assert.equal(result.state.recentEntries[0].status, "estimated");
+assert.equal(result.state.recentEntries[0].description, oldEntry.description);
+assert.equal(result.state.recentEntries[0].occurred_at, oldEntry.occurred_at);
+assert.equal(result.renders.totals, 1, "Verified retry completion renders totals even when refresh fails");
+
+const cacheState = { ...newState(), entries: [{ ...oldEntry }], recentEntries: [{ ...oldEntry }], pendingEntries: [{ ...oldEntry }], pendingEstimateCount: 4 };
+cacheState.estimateFailures.set(oldEntry.id, "Prior failure");
+const cache = runtime(["hasUsableSavedEstimate", "reconcileSavedEstimate"], { state: cacheState, renderLedger() {}, renderTotals() {} });
+const verifiedRow = { id: oldEntry.id, status: "estimated", nutrition_estimate: { ...nutrients } };
+cache.reconcileSavedEstimate(verifiedRow);
+cache.reconcileSavedEstimate(verifiedRow);
+assert.equal(cacheState.pendingEstimateCount, 3, "Repeated readback cannot decrement the pending count twice");
+assert.equal(cacheState.entries[0].status, "estimated");
+assert.equal(cacheState.estimateFailures.has(oldEntry.id), false);
+cache.reconcileSavedEstimate({ ...verifiedRow, id: "not-loaded" });
+assert.equal(cacheState.entries.length, 1, "Readback does not invent rows or dates outside the loaded ledger");
 
 // A separate account-scoped pending query reaches old dates and paginates.
 const history = Array.from({ length: 53 }, (_, index) => ({ ...oldEntry, id: `old-${index}` }));

@@ -329,7 +329,10 @@ Deno.serve(async (request) => {
     userContent.push(...photoInputs);
   }
 
-  const monthlyLimitMicros = (byok || sponsored) ? 1_000_000_000 : membership?.status === "trialing" ? 500_000 : monthlyBudgetMicros;
+  // The reservation RPC accepts at most 3,000,000 micros, including externally
+  // funded requests. Those reserve its minimum 1 micro and settle at zero below.
+  // Existing hosted usage still counts toward this shared RPC's monthly gate.
+  const monthlyLimitMicros = (byok || sponsored) ? monthlyBudgetMicros : membership?.status === "trialing" ? 500_000 : monthlyBudgetMicros;
   const dailyCallLimit = membership?.status === "trialing" ? 30 : 50;
   const { data: reservationRows, error: reservationError } = await admin.rpc("reserve_ai_usage", {
     requested_user_id: user.id, requested_ledger_entry_id: entry.id, requested_kind: "estimate-entry",
@@ -340,7 +343,9 @@ Deno.serve(async (request) => {
     if (detail.includes("AI_PAUSED")) return json({ error: "Meal Daddy estimates are temporarily paused. Your entry is saved and can be retried later." }, 503);
     if (detail.includes("AI_REQUEST_IN_PROGRESS")) return json({ error: "Another AI request is already running for this account. Please wait a moment." }, 429);
     if (detail.includes("AI_DAILY_LIMIT")) return json({ error: "Today's Core AI request limit has been reached." }, 429);
-    if (detail.includes("AI_MONTHLY_LIMIT")) return json({ error: "The Core AI allowance has been reached." }, 429);
+    if (detail.includes("AI_MONTHLY_LIMIT")) return (byok || sponsored)
+      ? json({ error: "This account has reached the current shared AI allowance. Personal-key and sponsor estimates are also blocked until it resets. No provider request was made.", code: "AI_ACCOUNT_ALLOWANCE_REACHED" }, 429)
+      : json({ error: "The Core AI allowance has been reached." }, 429);
     return json({ error: "AI usage could not be reserved. No provider request was made." }, 503);
   }
   const reservationId = reservationRows[0].reservation_id;

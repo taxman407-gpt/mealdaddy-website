@@ -63,6 +63,25 @@ function emit(detail) {
   lifecycle.dispatchEvent(new CustomEvent("estimate", { detail }));
 }
 
+// Only the logger's account-scoped database readback can confirm a saved result.
+// This reports feedback; it never writes an entry or starts another request.
+export function reportSavedEstimate({ entryId, savedEntry = null, data = null, message = "" } = {}) {
+  if (typeof entryId !== "string" || !entryId) return false;
+  const context = { quickLog: true, entryId };
+  try {
+    if (savedEntry?.id !== entryId || savedEntry.status !== "estimated") {
+      throw new Error("The saved nutrition estimate could not be confirmed. Review Entries before retrying.");
+    }
+    const confirmed = { ...data, ok: true, estimate: savedEntry.nutrition_estimate };
+    validateEstimateResponse(confirmed);
+    emit({ ...context, phase: "saved", data: confirmed });
+    return true;
+  } catch (error) {
+    emit({ ...context, phase: "unconfirmed", message: message || error.message });
+    return false;
+  }
+}
+
 export async function observeEstimateRequest(task, body = {}, { timeoutMs = 90_000 } = {}) {
   const quickLog = typeof body?.saveFavorite === "boolean" && body.itemizeExisting !== true;
   const id = ++requestSequence;
@@ -78,7 +97,7 @@ export async function observeEstimateRequest(task, body = {}, { timeoutMs = 90_0
     validateEstimateResponse(result?.data, {
       requireComponents: expectPhoto || typeof estimate?.photo_path === "string" || /photo/.test(String(estimate?.source || ""))
     });
-    emit({ ...context, phase: "success", data: result.data });
+    emit({ ...context, phase: "calculated" });
     return result;
   } catch (error) {
     const message = await readableFailure(error);
@@ -228,11 +247,13 @@ export function initializeEntryFeedback() {
     queueMicrotask(() => {
       if (submission !== record || logButton.disabled) return;
       release(record);
-      if (record.requestId === null) {
+      if (record.requestId === null && !["saved", "unconfirmed"].includes(record.phase)) {
         show(record.hasPhoto
           ? `${record.latestNotice || "Photo processing did not finish."} No nutrition breakdown was confirmed. Check Entries before retrying.`
           : record.latestNotice || "Check Entries to confirm the result of this attempt.",
         record.hasPhoto ? "error" : "info", { canReview: true, canDescribe: record.hasPhoto });
+      } else if (!["saved", "error", "unconfirmed"].includes(record.phase)) {
+        show("Your entry is saved, but its nutrition estimate was not confirmed. Review Entries before retrying.", "error", { canReview: true });
       }
     });
   }).observe(logButton, { attributes: true, attributeFilter: ["disabled"] });
@@ -241,6 +262,18 @@ export function initializeEntryFeedback() {
     const detail = event.detail;
     const record = submission;
     if (!record?.busy || !detail.quickLog) return;
+    if (detail.phase === "saved" || detail.phase === "unconfirmed") {
+      if (!detail.entryId || record.entryId && detail.entryId !== record.entryId) return;
+      record.entryId = detail.entryId;
+      record.phase = detail.phase;
+      if (detail.phase === "saved") {
+        try { renderResult(detail.data); }
+        catch (error) { show(error.message, "error", { canReview: true }); }
+      } else {
+        show(`${detail.message} Your saved entry remains in Entries; review it before logging again.`, "error", { canReview: true });
+      }
+      return;
+    }
     if (detail.phase === "start") {
       if (record.requestId !== null) return;
       clearTimeout(record.timer);
@@ -253,9 +286,8 @@ export function initializeEntryFeedback() {
     }
     if (detail.id !== record.requestId) return;
     record.phase = detail.phase;
-    if (detail.phase === "success") {
-      try { renderResult(detail.data); }
-      catch (error) { show(error.message, "error", { canReview: true }); }
+    if (detail.phase === "calculated") {
+      show("Analysis returned. Checking the saved nutrition estimate…", "loading", { canReview: true });
     } else {
       show(`${detail.message} Your saved entry remains in Entries; review or edit it there before logging again.`, "error", { canReview: true });
     }
