@@ -1,0 +1,30 @@
+name: Beta invitation email delivery
+on:
+  schedule:
+    - cron: '2-57/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: beta-invitation-email-production
+  cancel-in-progress: false
+jobs:
+  deliver:
+    if: github.repository == 'taxman407-gpt/mealdaddy-website' && github.ref == 'refs/heads/main' && vars.BETA_INVITATION_EMAIL_SCHEDULER_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: beta-invitation-email-production
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.21.0'
+          package-manager-cache: false
+      - name: Verify processor and process a bounded invitation batch
+        env:
+          BETA_INVITATION_RUNNER_ENABLED: 'true'
+          BETA_INVITATION_PROJECT_REF: egbieqvbwniaxgqjzqkp
+          BETA_INVITATION_SERVICE_KEY: ${{ secrets.BETA_INVITATION_SERVICE_KEY }}
+        run: node scripts/run-beta-invitation-delivery.mjs
