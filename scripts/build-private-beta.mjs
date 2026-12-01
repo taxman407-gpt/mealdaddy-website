@@ -75,6 +75,6 @@ const fixtures=readFileSync('supabase/test-functions/estimate-entry/fixtures.mjs
 write('test-fixtures.mjs',fixtures);
 cpSync('supabase/functions/_shared/estimate-edit-contract.mjs',`${out}/app/test-estimate-contract.mjs`);
 cpSync('supabase/functions/_shared/nutrition-reconciliation.mjs',`${out}/app/test-nutrition-reconciliation.mjs`);
-let owner=read('feedback-insights.html');owner=owner.replace('</main>','<div id="beta-admin-root"></div></main>').replace('</body>','<script type="module" src="./beta-admin.js"></script></body>');write('feedback-insights.html',owner);
+let owner=read('feedback-insights.html');owner=owner.replace('</main>','<div id="beta-admin-root"></div></main>').replace('</body>','<script type="module" src="./beta-admin.js?v=20261201-1"></script></body>');write('feedback-insights.html',owner);
 writeFileSync(`${out}/beta-build.json`,JSON.stringify({environment:'private-beta',accounts:'shared',billing:'disabled',apiNamespace:'beta-',credentials:'server-only'}));
 console.log('Prepared private beta: shared accounts, invitation gate, beta API namespace, no checkout or sample inventory.');
