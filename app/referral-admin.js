@@ -1,4 +1,4 @@
-import {requireSession,invokeAuthenticated} from './supabase-client.js?v=20261004-1';
+import {requireSession,invokeAuthenticated} from './supabase-client.js?v=20261201-1';
 if(!await requireSession())throw new Error('Authentication required');
 const $=selector=>document.querySelector(selector),status=$('#owner-referral-status');
 async function request(body){const {data,error}=await invokeAuthenticated('manage-referrals',{body});if(error){let message=error.message;try{message=(await error.context.clone().json()).error||message;}catch{}throw new Error(message);}return data;}

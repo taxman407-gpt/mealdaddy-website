@@ -79,7 +79,7 @@ async function invokeAuthenticatedRequest(functionName, options = {}) {
     session = refreshed.data.session;
   }
   if (!session?.access_token) {
-    return { data: null, error: new Error("Your secure session expired. Sign in again, then retry.") };
+    return { data: null, error: Object.assign(new Error("Your secure session expired. Sign in again, then retry."), {status: 401, code: "AUTH_REQUIRED"}) };
   }
   const invokeWithToken = (accessToken) => supabase.functions.invoke(functionName, {
       ...options,
@@ -97,7 +97,16 @@ async function invokeAuthenticatedRequest(functionName, options = {}) {
   if (result.error?.context instanceof Response) {
     const payload = await result.error.context.clone().json().catch(() => null);
     const safeMessage = typeof payload?.error === "string" ? payload.error : "";
-    if (safeMessage) return { data: payload, error: new Error(safeMessage) };
+    if (safeMessage) {
+      // Keep the response so callers can distinguish setup, quota and retryable failures.
+      const error = Object.assign(new Error(safeMessage), {
+        name: result.error.name || "FunctionsHttpError",
+        context: result.error.context,
+        status: result.error.context.status,
+        code: typeof payload?.code === "string" ? payload.code : undefined
+      });
+      return { data: payload, error };
+    }
   }
   return result;
 }

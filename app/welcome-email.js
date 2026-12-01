@@ -1,4 +1,4 @@
-import {requireSession,invokeAuthenticated} from './supabase-client.js?v=20261004-1';
+import {requireSession,invokeAuthenticated} from './supabase-client.js?v=20261201-1';
 const $=s=>document.querySelector(s),status=$('#welcome-status');
 let current=null,channel='beta',busy=false;
 const text=()=>({subject:$('#welcome-subject').value,body:$('#welcome-body').value});
