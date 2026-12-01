@@ -1,5 +1,5 @@
 import { pendingReferral } from "./referral-client.js?v=20261022-1";
-import { supabase } from "./supabase-client.js?v=20261201-1";
+import { supabase } from "./supabase-client.js?v=20261201-2";
 
 const form = document.querySelector("#auth-form");
 const email = document.querySelector("#email");

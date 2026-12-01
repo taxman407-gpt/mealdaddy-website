@@ -1,4 +1,4 @@
-import { supabase } from './supabase-client.js?v=20261201-1';
+import { supabase } from './supabase-client.js?v=20261201-2';
 import { foundingOfferState } from './founding-policy.mjs';
 const TEST_AVAILABILITY_SAMPLES = null;
 let checking=false;

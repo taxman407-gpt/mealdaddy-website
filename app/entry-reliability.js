@@ -113,7 +113,7 @@ export function initializeEntryFeedback() {
   const review = document.createElement("a");
   review.className = "button";
   review.href = "./app.html?view=entries";
-  review.textContent = "Review Entries / edit the saved meal";
+  review.textContent = "Review Entries";
   review.hidden = true;
   const fallback = document.createElement("button");
   fallback.type = "button";
@@ -200,7 +200,7 @@ export function initializeEntryFeedback() {
     const record = { busy: true, hasPhoto: Boolean(file), description: input.value.trim(), requestId: null,
       entryId: "", phase: "preparing", latestNotice: "", controls: [], timer: null };
     submission = record;
-    show(file ? "Preparing and uploading your private photo…" : "Saving your entry…", "loading");
+    show("Checking your entry…", "loading");
     setTimeout(() => {
       if (submission !== record || !record.busy) return;
       // The legacy logger may pause for a saved-food choice or input validation.

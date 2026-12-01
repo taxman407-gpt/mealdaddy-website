@@ -1,5 +1,5 @@
 import {registrationCsv,reportColumns} from "./report-csv.js?v=20261022-1";
-import {requireSession,invokeAuthenticated} from './supabase-client.js?v=20261201-1';
+import {requireSession,invokeAuthenticated} from './supabase-client.js?v=20261201-2';
 if(!await requireSession())throw new Error('Authentication required');
 const $=s=>document.querySelector(s),status=$('#report-status');let offset=0,total=0;
 function filters(){const from=$('#report-from').value,to=$('#report-to').value;return {from:from?`${from}T00:00:00.000Z`:null,to:to?`${to}T00:00:00.000Z`:null,status:$('#conversion-status').value,verified:$('#report-verified').value,marketing:$('#report-marketing').value,offset,limit:100};}
