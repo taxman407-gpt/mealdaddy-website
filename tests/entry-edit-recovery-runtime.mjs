@@ -19,11 +19,11 @@ async function exercise({connection=false,description='Changed meal',category='L
  const button={disabled:false},status={textContent:''};
  const photo={name:'synthetic.jpg',type:'image/jpeg'};
  const form={dataset:{editForm:entry.id},mealPhotoFiles:files?[photo]:[],elements:{analyze_photos:{checked:analyze}},values:{description,entry_category:category,consumed_percentage:'100'},querySelector:selector=>selector.includes('button')?button:status};
- const query={update(value){calls.push('update');payload=value;return this;},eq(){return this;},is(){return this;},select(){return this;},async maybeSingle(){return{data:{id:entry.id},error:null};}};
+ const query={update(value){calls.push('update');payload=value;return this;},eq(){return this;},is(){return this;},select(){return this;},maybeSingle(){return{then(resolve,reject){return Promise.resolve({data:{id:entry.id},error:null}).then(resolve,reject);}};}};
  const context={
-  $:()=>({addEventListener:(_,fn)=>handler=fn}),entryById:()=>entry,user:{id:'synthetic-owner'},
+  $:()=>({addEventListener:(_,fn)=>handler=fn,textContent:""}),entryById:()=>entry,user:{id:'synthetic-owner'},
   FormData:class{constructor(value){this.values=value.values;}get(key){return this.values[key];}},
-  entryCategories:['Lunch','Dinner','Hydration'],mealDescriptionWithPortion:value=>value,
+  entryCategories:['Breakfast','Lunch','Dinner','Hydration'],mealDescriptionWithPortion:value=>value,
   hydrationOunces:()=>16,hydrationNeedsNutritionEstimate:value=>!value.includes('plain water'),
   scaleSavedMealPortion:()=>portionOnly?{...nutrients,calories:100}:null,
   mealPhotoPaths,photoMetadata,crypto:{randomUUID:()=> 'new-edit-revision'},
@@ -66,3 +66,7 @@ for(const options of [{portionOnly:true,files:false},{category:'Hydration',descr
  assert.notEqual(result.payload.status,'pending_estimate');
 }
 console.log('Entry edit recovery: connection-before-write, retained drafts, post-save failures, and non-AI edit exceptions passed.');
+
+const breakfast = await exercise({description:'Original meal',category:'Breakfast',files:false});
+assert.equal(breakfast.payload.meal_label,'Breakfast');
+assert.ok(breakfast.messages.includes('Saved as Breakfast.'));
