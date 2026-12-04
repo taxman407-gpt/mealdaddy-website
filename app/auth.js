@@ -1,10 +1,12 @@
-import { supabase } from "./supabase-client.js?v=20261004-1";
+import { supabase } from "./supabase-client.js?v=20261204-release-1";
 
 const form = document.querySelector("#auth-form");
 const email = document.querySelector("#email");
 const password = document.querySelector("#password");
 const confirmPassword = document.querySelector("#confirm-password");
 const confirmPasswordLabel = document.querySelector("#confirm-password-label");
+const recoveryCodeLabel = document.querySelector("#recovery-code-label");
+const recoveryCode = document.querySelector("#recovery-code");
 const status = document.querySelector("#auth-status");
 const submit = document.querySelector("#auth-submit");
 const title = document.querySelector("#auth-title");
@@ -15,6 +17,10 @@ const mfaSubmit = document.querySelector("#mfa-signin-submit");
 const mfaFactor = document.querySelector("#mfa-signin-factor");
 let mode = "signin";
 let recoverySession = false;
+let recoveryCodeRequested = false;
+let recoveryCodeVerificationPending = false;
+let recoveryRequestPending = false;
+let recoveryRequestAfter = 0;
 let pendingMfaFactorId = "";
 let pendingMfaFactors = [];
 let pendingMfaChallengeId = "";
@@ -72,7 +78,9 @@ async function showMfaForm(factors) {
   document.querySelector("#reset-password").hidden = true;
   mfaForm.hidden = false;
   title.textContent = "Enter your security code";
-  copy.textContent = "Your password was accepted. Complete two-step verification to finish signing in.";
+  copy.textContent = recoverySession
+    ? "Your recovery code or link was accepted. Complete two-step verification before choosing your new password."
+    : "Your password was accepted. Complete two-step verification to finish signing in.";
   await prepareSelectedMfaFactor();
   mfaCode.focus();
 }
@@ -86,20 +94,54 @@ async function continueAfterAuthentication(destination) {
   location.replace(destination);
 }
 
-function showRecoveryForm() {
+function showRecoveryCodeForm() {
+  recoveryCodeRequested = true;
+  recoverySession = false;
+  mfaForm.hidden = true;
+  form.hidden = false;
+  document.querySelector(".auth-tabs").hidden = true;
+  document.querySelector("#signup-adult-label").hidden = true;
+  document.querySelector("#signup-adult").required = false;
+  email.closest("label").hidden = false;
+  email.required = true;
+  recoveryCodeLabel.hidden = false;
+  recoveryCode.required = true;
+  title.textContent = "Reset your MealDaddy password";
+  copy.textContent = "Open the reset link in your email, or enter its six-digit code below and choose a new password.";
+  password.value = "";
+  password.autocomplete = "new-password";
+  confirmPasswordLabel.hidden = false;
+  confirmPassword.required = true;
+  submit.textContent = "Verify code and save password";
+  document.querySelector("#reset-password").hidden = false;
+  document.querySelector("#reset-password").textContent = "Resend recovery code";
+  status.textContent = "Enter the six-digit recovery code sent to your email.";
+}
+
+function showRecoveryForm(options = {}) {
   recoverySession = true;
+  recoveryCodeRequested = false;
+  recoveryCodeLabel.hidden = true;
+  recoveryCode.required = false;
+  document.querySelector("#signup-adult-label").hidden = true;
+  document.querySelector("#signup-adult").required = false;
+  mfaForm.hidden = true;
+  form.hidden = false;
   document.querySelector(".auth-tabs").hidden = true;
   email.closest("label").hidden = true;
   email.required = false;
   title.textContent = "Choose a new MealDaddy password";
   copy.textContent = "Enter and confirm a new password below. Use at least eight characters.";
-  password.value = "";
+  if (!options.preservePassword) {
+    password.value = "";
+    confirmPassword.value = "";
+  }
   password.autocomplete = "new-password";
   confirmPasswordLabel.hidden = false;
   confirmPassword.required = true;
   submit.textContent = "Save new password";
   document.querySelector("#reset-password").hidden = true;
-  status.textContent = "Your secure recovery link was accepted. Choose your new password.";
+  status.textContent = "Your recovery code or link was verified. Choose your new password.";
 }
 
 const returnTo = new URLSearchParams(location.search).get("returnTo") || "./app.html";
@@ -122,6 +164,8 @@ const accountWasDeleted = new URLSearchParams(location.search).get("account") ==
 function setMode(nextMode) {
   mode = nextMode;
   const signingUp = mode === "signup";
+  document.querySelector("#signup-adult-label").hidden = !signingUp;
+  document.querySelector("#signup-adult").required = signingUp;
   document.querySelector("#signin-tab").classList.toggle("is-active", !signingUp);
   document.querySelector("#signup-tab").classList.toggle("is-active", signingUp);
   title.textContent = signingUp ? "Create your account" : "Welcome back";
@@ -135,6 +179,10 @@ function setMode(nextMode) {
 
 document.querySelector("#signin-tab").addEventListener("click", () => setMode("signin"));
 document.querySelector("#signup-tab").addEventListener("click", () => setMode("signup"));
+recoveryCode.addEventListener("input", (event) => {
+  event.target.value = String(event.target.value || "").replace(/\D/g, "").slice(0, 6);
+});
+
 document.querySelectorAll("[data-password-toggle]").forEach((button) => button.addEventListener("click", () => {
   const input = document.querySelector(`#${button.dataset.passwordToggle}`);
   const showing = input.type === "text";
@@ -146,12 +194,72 @@ document.querySelectorAll("[data-password-toggle]").forEach((button) => button.a
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (submit.disabled) return;
   submit.disabled = true;
-  if (recoverySession) {
+  if (recoveryCodeRequested && !recoverySession) {
     if (password.value !== confirmPassword.value) {
       submit.disabled = false;
       status.textContent = "The two passwords do not match. Please enter them again.";
       confirmPassword.focus();
+      return;
+    }
+    const token = String(recoveryCode.value || "").replace(/\D/g, "").slice(0, 6);
+    if (token.length !== 6) {
+      submit.disabled = false;
+      status.textContent = "Enter the six-digit code from your recovery email.";
+      recoveryCode.focus();
+      return;
+    }
+    status.textContent = "Verifying your recovery code…";
+    const requestedPassword = password.value;
+    const requestedConfirmation = confirmPassword.value;
+    let verification;
+    try {
+      recoveryCodeVerificationPending = true;
+      verification = await supabase.auth.verifyOtp({
+        email: email.value.trim(), token, type: "recovery"
+      });
+    } catch (error) {
+      verification = { error };
+    } finally {
+      recoveryCodeVerificationPending = false;
+    }
+    const { error } = verification;
+    if (error) {
+      submit.disabled = false;
+      status.textContent = error.message || "That recovery code could not be verified. Request a fresh code and try again.";
+      recoveryCode.select();
+      return;
+    }
+    showRecoveryForm({ preservePassword: true });
+    password.value = requestedPassword;
+    confirmPassword.value = requestedConfirmation;
+  }
+  if (recoverySession) {
+    try {
+      const factors = await requiredMfaFactors();
+      if (factors) {
+        password.value = "";
+        confirmPassword.value = "";
+        await showMfaForm(factors);
+        submit.disabled = false;
+        return;
+      }
+    } catch (error) {
+      submit.disabled = false;
+      status.textContent = error.message || "Account security could not be verified. Your password has not been changed.";
+      return;
+    }
+    if (password.value !== confirmPassword.value) {
+      submit.disabled = false;
+      status.textContent = "The two passwords do not match. Please enter them again.";
+      confirmPassword.focus();
+      return;
+    }
+    if (password.value.length < 8) {
+      submit.disabled = false;
+      status.textContent = "Use at least eight characters for your new password.";
+      password.focus();
       return;
     }
     status.textContent = "Updating your password...";
@@ -172,6 +280,7 @@ form.addEventListener("submit", async (event) => {
   }
   status.textContent = mode === "signup" ? "Creating your account..." : "Signing in...";
 
+  if (mode === "signup" && !document.querySelector("#signup-adult").checked) { status.textContent="You must be at least 18 to create a MealDaddy account."; submit.disabled=false; return; }
   const credentials = { email: email.value.trim(), password: password.value };
   const result = mode === "signup"
     ? await supabase.auth.signUp({
@@ -243,6 +352,12 @@ mfaForm.addEventListener("submit", async (event) => {
     mfaCode.select();
     return;
   }
+  if (recoverySession) {
+    showRecoveryForm();
+    status.textContent = "Two-step verification complete. Enter and confirm your new password.";
+    password.focus();
+    return;
+  }
   status.textContent = "Verified. Opening your MealDaddy account…";
   location.replace(safeReturnTo);
 });
@@ -253,23 +368,45 @@ document.querySelector("#mfa-use-another-account").addEventListener("click", asy
 });
 
 document.querySelector("#reset-password").addEventListener("click", async () => {
+  if (recoveryRequestPending) return;
+  if (Date.now() < recoveryRequestAfter) {
+    status.textContent = "Please wait a minute before requesting another recovery email. Check your inbox and spam folder for the newest message.";
+    return;
+  }
   const address = email.value.trim();
   if (!address) {
     status.textContent = "Enter your email address first.";
     email.focus();
     return;
   }
+  const resetButton = document.querySelector("#reset-password");
   const recoveryTarget = new URL("./auth.html", location.href);
   recoveryTarget.searchParams.set("mode", "recovery");
   recoveryTarget.searchParams.set("returnTo", safeReturnTo);
-  const { error } = await supabase.auth.resetPasswordForEmail(address, { redirectTo: recoveryTarget.href });
-  status.textContent = error
-    ? error.message
-    : "MealDaddy password email sent. Open its Reset Password link, then return here to choose and confirm your new password.";
+  recoveryRequestPending = true;
+  resetButton.disabled = true;
+  status.textContent = "Requesting your recovery email…";
+  try {
+    const { error } = await supabase.auth.resetPasswordForEmail(address, { redirectTo: recoveryTarget.href });
+    if (error) throw error;
+    recoveryRequestAfter = Date.now() + 60000;
+    history.replaceState(null, "", recoveryTarget.href);
+    showRecoveryCodeForm();
+    status.textContent = "Recovery email requested. Open its reset link, or enter the six-digit code if the email includes one. Check your spam folder too.";
+  } catch (error) {
+    const limited = error?.status === 429 || /rate|too many/i.test(error?.code || "") || /rate.*limit|too many/i.test(error?.message || "");
+    if (limited) recoveryRequestAfter = Date.now() + 60000;
+    status.textContent = limited
+      ? "The email service is temporarily rate-limited. Do not keep resending. Use the newest recovery email already received, or try again later."
+      : error?.message || "The recovery email request could not be completed. Your password has not changed.";
+  } finally {
+    recoveryRequestPending = false;
+    resetButton.disabled = false;
+  }
 });
 
 supabase.auth.onAuthStateChange((event) => {
-  if (event === "PASSWORD_RECOVERY") showRecoveryForm();
+  if (event === "PASSWORD_RECOVERY" && !recoveryCodeVerificationPending && !recoverySession) showRecoveryForm();
 });
 const { data } = await supabase.auth.getSession();
 const recoveryParams = new URLSearchParams(location.search);
@@ -277,7 +414,8 @@ const recoveryRequested = recoveryParams.get("type") === "recovery" || recoveryP
 if (data.session && recoverySession) {
   // PASSWORD_RECOVERY is the trusted signal; a query parameter alone is not.
 } else if (recoveryRequested) {
-  status.textContent = "This page has not received a verified password-recovery session. Open the newest Reset Password link from your MealDaddy email, or request another link below.";
+  showRecoveryCodeForm();
+  status.textContent = "Open the reset link in your recovery email, or enter its six-digit code below. Request a new email only if the existing one has expired.";
 } else if (data.session) {
   try {
     await continueAfterAuthentication(safeReturnTo);
