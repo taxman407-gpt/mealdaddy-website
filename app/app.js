@@ -172,7 +172,7 @@ function browserInstallInstructions() {
   if (agent.includes("android") && agent.includes("chrome")) {
     return "In Chrome, tap the three dots, then Install app or Add to Home Screen. No app store needed.";
   }
-  return "Use your browser's menu and choose Install app or Add to Home Screen. No app store needed.";
+  return "Use your browser’s menu and choose Install app or Add to Home Screen. No app store needed.";
 }
 
 if (isRunningInstalled() || installTipWasDismissed()) {
@@ -265,7 +265,7 @@ function initializeQuickEntryDates() {
   const options = quickDateOptions();
   select.replaceChildren(
     ...options.map((option) => new Option(option.label, option.value)),
-    new Option("Earlier date.", earlierDateOption)
+    new Option("Earlier date…", earlierDateOption)
   );
   const earlierDefault = new Date();
   earlierDefault.setDate(earlierDefault.getDate() - options.length);
@@ -590,7 +590,7 @@ async function loadProfile() {
   state.netCarbGoal = Object.hasOwn(profile, "net_carb_goal")
     ? Math.max(0, Number(profile.net_carb_goal) || 0)
     : defaultNetCarbGoal;
-  if (state.goals.length) $("#goal-summary").textContent = `Today's focus: ${state.goals.join(" � ")}`;
+  if (state.goals.length) $("#goal-summary").textContent = `Today's focus: ${state.goals.join(" · ")}`;
   const calorieGoal = Number(profile.calorie_goal || 2050);
   const proteinGoal = Number(profile.protein_goal || 130);
   const fiberGoal = Number(profile.fiber_goal || 30);
@@ -652,7 +652,7 @@ function syncWeightLauncher() {
   const enabled = weightTrackingEnabled();
   $("#weight-launcher").hidden = !enabled;
   const today = todaysWeightEntry();
-  $("#open-weight-panel").textContent = today ? "Update today's weight" : "Log today's weight";
+  $("#open-weight-panel").textContent = today ? "Update today’s weight" : "Log today’s weight";
   $("#save-weight").textContent = today ? "Update weight" : "Save weight";
   if (!enabled && !$("#weight-panel").hidden) closeWeightPanel();
 }
@@ -665,7 +665,7 @@ function prepareWeightForm() {
   $("#weight-bmi-override").value = today?.bmi_override || "";
   const displayWeight = today ? weightFromKg(today.weight_kg, state.unitSystem) : null;
   $("#weight-value").value = displayWeight ? String(Math.round(displayWeight * 10) / 10) : "";
-  $("#weight-status").textContent = today ? "Today's weigh-in is already saved. Change the value and update it if needed." : "";
+  $("#weight-status").textContent = today ? "Today’s weigh-in is already saved. Change the value and update it if needed." : "";
 }
 
 function openWeightPanel(trigger = $("#open-weight-panel")) {
@@ -765,9 +765,9 @@ function renderWeightChart(entries) {
   point.setAttribute("cy", latestY);
   point.removeAttribute("hidden");
   const latestWeight = Number(entries.at(-1).weight_kg);
-  const goalCopy = state.goalWeightKg ? ` � ${formatWeight(Math.abs(latestWeight - state.goalWeightKg), state.unitSystem)} from goal` : "";
+  const goalCopy = state.goalWeightKg ? ` · ${formatWeight(Math.abs(latestWeight - state.goalWeightKg), state.unitSystem)} from goal` : "";
   const periodLabel = weightChartPeriod === "week" ? "past week" : weightChartPeriod === "month" ? "past month" : "past year";
-  $("#weight-trend-copy").textContent = `${entries.length} weigh-ins � ${periodLabel}${goalCopy}`;
+  $("#weight-trend-copy").textContent = `${entries.length} weigh-ins · ${periodLabel}${goalCopy}`;
   chart.setAttribute("aria-label", `Weight trend for the ${periodLabel}`);
 }
 
@@ -775,9 +775,9 @@ function renderWeightProgress() {
   const ordered = [...state.weightEntries].sort((a, b) => a.measured_on.localeCompare(b.measured_on));
   const starting = ordered[0] || null;
   const latest = ordered.at(-1) || null;
-  $("#weight-starting").textContent = starting ? formatWeight(starting.weight_kg, state.unitSystem) : "-";
-  $("#weight-latest").textContent = latest ? formatWeight(latest.weight_kg, state.unitSystem) : "-";
-  $("#weight-change").textContent = starting && latest ? formatWeightChange(Number(latest.weight_kg) - Number(starting.weight_kg), state.unitSystem) : "-";
+  $("#weight-starting").textContent = starting ? formatWeight(starting.weight_kg, state.unitSystem) : "—";
+  $("#weight-latest").textContent = latest ? formatWeight(latest.weight_kg, state.unitSystem) : "—";
+  $("#weight-change").textContent = starting && latest ? formatWeightChange(Number(latest.weight_kg) - Number(starting.weight_kg), state.unitSystem) : "—";
 
   const bmi = latest ? estimatedAdultBmi({
     weightKg: latest.weight_kg,
@@ -787,12 +787,12 @@ function renderWeightProgress() {
     override: latest.bmi_override
   }) : null;
   $("#bmi-label").textContent = bmi?.source === "entered" ? "Entered BMI" : "Estimated BMI";
-  $("#weight-bmi").textContent = bmi ? bmi.value.toFixed(1) : state.trackBmi && state.age && state.age < 20 ? "Adult view unavailable" : state.trackBmi ? "-" : "Off";
+  $("#weight-bmi").textContent = bmi ? bmi.value.toFixed(1) : state.trackBmi && state.age && state.age < 20 ? "Adult view unavailable" : state.trackBmi ? "—" : "Off";
 
   renderWeightChart(weightEntriesForPeriod(ordered));
   const recent = ordered.slice(-5).reverse();
   $("#weight-history").hidden = recent.length === 0;
-  $("#weight-history-list").innerHTML = recent.map((entry) => `<li><div><strong>${escapeHtml(formatWeight(entry.weight_kg, state.unitSystem))}</strong><span>${escapeHtml(entry.measured_on)} � ${escapeHtml(weightSourceLabel(entry.source))}${entry.bmi_override ? ` � entered BMI ${Number(entry.bmi_override).toFixed(1)}` : ""}</span></div><button type="button" data-delete-weight="${entry.id}" aria-label="Delete weight measurement from ${escapeHtml(entry.measured_on)}">Delete</button></li>`).join("");
+  $("#weight-history-list").innerHTML = recent.map((entry) => `<li><div><strong>${escapeHtml(formatWeight(entry.weight_kg, state.unitSystem))}</strong><span>${escapeHtml(entry.measured_on)} · ${escapeHtml(weightSourceLabel(entry.source))}${entry.bmi_override ? ` · entered BMI ${Number(entry.bmi_override).toFixed(1)}` : ""}</span></div><button type="button" data-delete-weight="${entry.id}" aria-label="Delete weight measurement from ${escapeHtml(entry.measured_on)}">Delete</button></li>`).join("");
   syncWeightLauncher();
 }
 
@@ -963,14 +963,14 @@ function renderPendingEstimateControls() {
   const showingPending = state.showPendingEstimates;
   panel.hidden = !count && !showingPending;
   $("#pending-estimate-summary").textContent = count
-    ? `${count} ${count === 1 ? "entry needs" : "entries need"} a nutrition estimate, including older dates.${showingPending ? ` Showing ${state.pendingEstimateOffset + 1}-${state.pendingEstimateOffset + state.pendingEntries.length} of ${count}.` : ""}`
+    ? `${count} ${count === 1 ? "entry needs" : "entries need"} a nutrition estimate, including older dates.${showingPending ? ` Showing ${state.pendingEstimateOffset + 1}–${state.pendingEstimateOffset + state.pendingEntries.length} of ${count}.` : ""}`
     : "All unfinished estimates have been completed or removed.";
   $("#show-pending-estimates").hidden = showingPending;
   $("#show-ledger-day").hidden = !showingPending;
   $("#pending-retry-guidance").hidden = !showingPending || !count;
   $("#retry-pending-estimates").hidden = !showingPending || !count;
   $("#retry-pending-estimates").disabled = state.pendingRecoveryBusy || state.estimatingEntryIds.size > 0;
-  $("#retry-pending-estimates").textContent = state.pendingRecoveryBusy ? "Finishing selected estimates." : `Retry up to ${pendingEstimateBatchSize} estimates`;
+  $("#retry-pending-estimates").textContent = state.pendingRecoveryBusy ? "Finishing selected estimates…" : `Retry up to ${pendingEstimateBatchSize} estimates`;
   $("#pending-estimate-pages").hidden = !showingPending || count <= pendingEstimatePageSize;
   $("#pending-estimates-prev").disabled = state.pendingRecoveryBusy || state.pendingEstimateOffset === 0;
   $("#pending-estimates-next").disabled = state.pendingRecoveryBusy || state.pendingEstimateOffset + pendingEstimatePageSize >= count;
@@ -1033,27 +1033,27 @@ function mealImpactDetails(entry) {
           ? "Impact estimate is being added."
           : String(component.inflammation_note || "Estimated from the food, preparation, and processing details supplied.");
         return `<li>
-          <div class="meal-impact-component-heading"><strong>${escapeHtml(component.name)}</strong>${componentScore === null ? "" : `<span class="impact-${impact}">${escapeHtml(impactLabels[impact])} � ${formatEstimateNumber(componentScore)}/10</span>`}</div>
-          <p>${Math.round(Number(component.calories || 0)).toLocaleString()} cal � ${formatEstimateNumber(component.protein_g)}g protein � ${formatEstimateNumber(component.carbs_g)}g/${formatEstimateNumber(netCarbs)}g total/net carbs</p>
+          <div class="meal-impact-component-heading"><strong>${escapeHtml(component.name)}</strong>${componentScore === null ? "" : `<span class="impact-${impact}">${escapeHtml(impactLabels[impact])} · ${formatEstimateNumber(componentScore)}/10</span>`}</div>
+          <p>${Math.round(Number(component.calories || 0)).toLocaleString()} cal · ${formatEstimateNumber(component.protein_g)}g protein · ${formatEstimateNumber(component.carbs_g)}g/${formatEstimateNumber(netCarbs)}g total/net carbs</p>
           <small>${escapeHtml(impactCopy)}</small>
         </li>`;
       }).join("")
     : '<li class="meal-impact-empty">Food-by-food details have not been added to this earlier estimate yet.</li>';
   const scoreBlock = score === null
-    ? `<div class="meal-impact-score is-unscored"><span>Inflammation ScoreT</span><strong>Not scored yet</strong></div>`
-    : `<div class="meal-impact-score impact-score-${band.tone}"><span>Inflammation ScoreT</span><strong>${formatEstimateNumber(score)}/10</strong><em>${escapeHtml(band.label)}</em></div>`;
+    ? `<div class="meal-impact-score is-unscored"><span>Inflammation Score™</span><strong>Not scored yet</strong></div>`
+    : `<div class="meal-impact-score impact-score-${band.tone}"><span>Inflammation Score™</span><strong>${formatEstimateNumber(score)}/10</strong><em>${escapeHtml(band.label)}</em></div>`;
   const summary = score === null
     ? (estimate.photo_review?.length ? "Confirm the suspected photo items first." : estimate.fixture === true ? "Fictional test values; no health score is calculated." : estimate.consumed_fraction === 0 ? "No food consumed from this entry." : "Add impact details to see how the foods and preparation may influence this guidance score.")
     : String(estimate.inflammation_summary || "Food-pattern impact estimated from the details supplied.");
   const portionExplanation = portionCompositionExplanation(estimate);
   const addDetails = complete || estimate.fixture === true || estimate.photo_review?.length || estimate.consumed_fraction === 0
     ? ""
-    : `<button class="button button-quiet meal-impact-add" type="button" data-add-impact="${entry.id}"${isRunning ? " disabled" : ""}>${isRunning ? "Adding details." : "Add impact details"}</button>`;
+    : `<button class="button button-quiet meal-impact-add" type="button" data-add-impact="${entry.id}"${isRunning ? " disabled" : ""}>${isRunning ? "Adding details…" : "Add impact details"}</button>`;
   return `<details class="meal-impact-details">
     <summary><span>Meal details &amp; food impact</span>${score === null ? "" : `<em>${formatEstimateNumber(score)}/10</em>`}</summary>
     <div class="meal-impact-body">
       <div class="meal-impact-overview">${scoreBlock}<p>${escapeHtml(summary)}</p></div>
-      <p class="meal-impact-scale">1 = strongly anti-inflammatory � 10 = highly inflammatory. This is an estimated food-pattern score, not a medical test or diagnosis.</p>
+      <p class="meal-impact-scale">1 = strongly anti-inflammatory · 10 = highly inflammatory. This is an estimated food-pattern score, not a medical test or diagnosis.</p>
       ${portionExplanation ? `<p class="meal-impact-scale">${escapeHtml(portionExplanation)}</p>` : ""}
       <ul class="meal-impact-components">${componentRows}</ul>
       ${addDetails}
@@ -1067,7 +1067,7 @@ export function estimateTrustDetails(entry) {
   const sourceDetails = {
     synthetic_test_fixture: ["Synthetic test fixture", "Fixed fictional values for testing the software; not live AI or food nutrition advice."],
     saved_food: ["Reviewed saved values", "Values came from a food or meal you previously reviewed."],
-    restaurant_published: ["Restaurant-published", "The restaurant's published information supports these values."],
+    restaurant_published: ["Restaurant-published", "The restaurant’s published information supports these values."],
     restaurant_estimate: ["Restaurant estimate", "The restaurant did not publish complete values for this customized order."],
     nutrition_label_photo: ["Label-informed", "A readable Nutrition Facts label supplied the primary values."],
     meal_photo_estimate: ["Photo estimate", "Meal contents and portions were interpreted from the photograph and your clarifying details."],
@@ -1110,8 +1110,8 @@ function renderLedger() {
     const estimate = entry.nutrition_estimate || {};
     const mealHydration = Number(estimate.hydration_ounces || 0);
     const meta = entry.kind === "hydration"
-      ? `${estimate.ounces || 0} fl oz${Number(estimate.calories || 0) > 0 ? ` � ${Math.round(estimate.calories)} cal` : entry.status === "pending_estimate" ? " � Estimate pending" : ""}`
-      : entry.status === "pending_estimate" ? "Estimate pending" : `${estimate.calories || 0} cal${mealHydration > 0 ? ` � ${Math.round(mealHydration)} fl oz` : ""}`;
+      ? `${estimate.ounces || 0} fl oz${Number(estimate.calories || 0) > 0 ? ` · ${Math.round(estimate.calories)} cal` : entry.status === "pending_estimate" ? " · Estimate pending" : ""}`
+      : entry.status === "pending_estimate" ? "Estimate pending" : `${estimate.calories || 0} cal${mealHydration > 0 ? ` · ${Math.round(mealHydration)} fl oz` : ""}`;
     const label = entry.kind === "hydration" ? "Hydration" : mealLabels.has(entry.meal_label) ? entry.meal_label : "Meal";
     const ledgerIcon = entry.kind === "hydration" ? "H" : mealLabels.has(entry.meal_label) ? entry.meal_label.charAt(0) : "M";
     const currentCategory = entry.kind === "hydration" ? "Hydration" : mealLabels.has(entry.meal_label) ? entry.meal_label : defaultMealLabel(new Date(entry.occurred_at));
@@ -1121,25 +1121,25 @@ function renderLedger() {
     const canSaveFavorite = entry.kind === "meal" && entry.status === "estimated" && typeof estimate.calories === "number";
     const favoriteStatus = canSaveFavorite ? state.savedFoodsApi?.favoriteStatus(entry) : null;
     const favoriteControl = favoriteStatus?.status === "exact"
-      ? `<span class="ledger-favorite-status" title="Already saved in My Foods"><span aria-hidden="true">??</span><span>Favorite</span></span>`
+      ? `<span class="ledger-favorite-status" title="Already saved in My Foods"><span aria-hidden="true">🍎</span><span>Favorite</span></span>`
       : favoriteStatus?.status === "edited"
-        ? `<span class="ledger-favorite-status ledger-favorite-edited" title="This meal was edited after it was logged from My Foods"><span aria-hidden="true">??</span><span>Edited favorite</span></span><span class="ledger-favorite-choices"><button type="button" data-save-entry-favorite="${entry.id}" data-favorite-mode="update">Update favorite</button><button type="button" data-save-entry-favorite="${entry.id}" data-favorite-mode="new">Save as new</button></span>`
+        ? `<span class="ledger-favorite-status ledger-favorite-edited" title="This meal was edited after it was logged from My Foods"><span aria-hidden="true">🍎</span><span>Edited favorite</span></span><span class="ledger-favorite-choices"><button type="button" data-save-entry-favorite="${entry.id}" data-favorite-mode="update">Update favorite</button><button type="button" data-save-entry-favorite="${entry.id}" data-favorite-mode="new">Save as new</button></span>`
         : canSaveFavorite
           ? `<button class="ledger-favorite-button" type="button" data-save-entry-favorite="${entry.id}" data-favorite-mode="new">Save as favorite</button>`
           : "";
     const trust = estimateTrustDetails(entry);
     const sourceLabel = trust?.label || "";
     const sourceBadge = sourceLabel ? `<em class="ledger-source-badge">${sourceLabel}</em>` : "";
-    const trustDetails = trust ? `<details class="ledger-trust-details"><summary>How reliable is this?</summary><div><p><strong>${escapeHtml(trust.label)} � ${escapeHtml(trust.confidence)} confidence</strong>${escapeHtml(trust.explanation)}</p><p><strong>Main uncertainty</strong>${escapeHtml(trust.uncertainty)}</p><button type="button" data-edit-entry="${entry.id}">Correct this entry</button></div></details>` : "";
+    const trustDetails = trust ? `<details class="ledger-trust-details"><summary>How reliable is this?</summary><div><p><strong>${escapeHtml(trust.label)} · ${escapeHtml(trust.confidence)} confidence</strong>${escapeHtml(trust.explanation)}</p><p><strong>Main uncertainty</strong>${escapeHtml(trust.uncertainty)}</p><button type="button" data-edit-entry="${entry.id}">Correct this entry</button></div></details>` : "";
     const estimateIsRunning = state.estimatingEntryIds.has(entry.id);
     const pendingMessage = state.estimateFailures.get(entry.id) || "This entry needs an estimate. Use Retry estimate when your selected AI connection is ready.";
     const retryEstimate = entry.status === "pending_estimate"
-      ? `<div class="ledger-estimate-retry" role="status"><span>${escapeHtml(estimateIsRunning ? "Estimating now." : pendingMessage)}</span><button type="button" data-retry-estimate="${entry.id}"${estimateIsRunning || state.pendingRecoveryBusy ? " disabled" : ""}>${estimateIsRunning ? "Estimating." : "Retry estimate"}</button></div>`
+      ? `<div class="ledger-estimate-retry" role="status"><span>${escapeHtml(estimateIsRunning ? "Estimating now…" : pendingMessage)}</span><button type="button" data-retry-estimate="${entry.id}"${estimateIsRunning || state.pendingRecoveryBusy ? " disabled" : ""}>${estimateIsRunning ? "Estimating…" : "Retry estimate"}</button></div>`
       : "";
     const adjustPortion = canAdjustPortion ? `<button class="button button-quiet ledger-after-photo-button" type="button" data-adjust-leftovers="${entry.id}">Add after / leftover photo</button>` : "";
     const undoPortion = portionAdjusted ? `<button class="button button-quiet" type="button" data-undo-leftover="${entry.id}">Undo portion correction</button>` : "";
     const photoReview = Array.isArray(estimate.photo_review) && estimate.photo_review.length
-      ? `<form class="ledger-edit-form" data-photo-review="${entry.id}"><p><strong>Confirm suspected photo items</strong> These items are uncertain and are excluded from nutrition totals until you add them.</p>${estimate.photo_review.map((item, index) => `<fieldset><legend>Possibly ${escapeHtml(item.name)}</legend><p>${escapeHtml(item.reason)}</p><label>Include this item?<select name="choice_${index}" required><option value="">Choose.</option><option value="add">Add</option><option value="exclude">Exclude</option><option value="correct">Correct</option></select></label><label>Corrected food or drink and amount<input name="correction_${index}" maxlength="300" /></label></fieldset>`).join("")}<button class="button button-primary" type="submit">Add Corrected Entry</button><p role="status" data-review-status></p></form>` : "";
+      ? `<form class="ledger-edit-form" data-photo-review="${entry.id}"><p><strong>Confirm suspected photo items</strong> These items are uncertain and are excluded from nutrition totals until you add them.</p>${estimate.photo_review.map((item, index) => `<fieldset><legend>Possibly ${escapeHtml(item.name)}</legend><p>${escapeHtml(item.reason)}</p><label>Include this item?<select name="choice_${index}" required><option value="">Choose…</option><option value="add">Add</option><option value="exclude">Exclude</option><option value="correct">Correct</option></select></label><label>Corrected food or drink and amount<input name="correction_${index}" maxlength="300" /></label></fieldset>`).join("")}<button class="button button-primary" type="submit">Add Corrected Entry</button><p role="status" data-review-status></p></form>` : "";
     const editor = `<form class="ledger-edit-form" data-edit-form="${entry.id}" hidden>
           <label><span>Log as</span><select name="entry_category">${entryCategories.map((option) => `<option${option === currentCategory ? " selected" : ""}>${option}</option>`).join("")}</select></label>
           <label><span>Description</span><input name="description" value="${escapeHtml(entry.kind === "meal" ? splitMealPortion(entry.description).description : entry.description)}" required maxlength="1200" /></label>
@@ -1219,10 +1219,10 @@ function renderTotals() {
   $("#fat-total").textContent = `${Math.round(totals.fat)}g`;
   $("#fiber-total").textContent = `${Math.round(totals.fiber)}g`;
   $("#water-total").textContent = `${Math.round(totals.water)}oz`;
-  $("#inflammation-total").textContent = inflammation.score === null ? "-" : formatEstimateNumber(inflammation.score);
-  $("#sodium-total").textContent = totals.sodium === null ? "-" : `${Math.round(totals.sodium).toLocaleString()}mg`;
-  $("#added-sugar-total").textContent = totals.addedSugar === null ? "-" : `${formatEstimateNumber(totals.addedSugar)}g`;
-  $("#saturated-fat-total").textContent = totals.saturatedFat === null ? "-" : `${formatEstimateNumber(totals.saturatedFat)}g`;
+  $("#inflammation-total").textContent = inflammation.score === null ? "—" : formatEstimateNumber(inflammation.score);
+  $("#sodium-total").textContent = totals.sodium === null ? "—" : `${Math.round(totals.sodium).toLocaleString()}mg`;
+  $("#added-sugar-total").textContent = totals.addedSugar === null ? "—" : `${formatEstimateNumber(totals.addedSugar)}g`;
+  $("#saturated-fat-total").textContent = totals.saturatedFat === null ? "—" : `${formatEstimateNumber(totals.saturatedFat)}g`;
   $("#energy-progress").value = totals.calories;
   $("#protein-progress").value = totals.protein;
   $("#carbs-progress").value = totals.carbs;
@@ -1258,7 +1258,7 @@ const metricBreakdownDefinitions = {
   fat: { title: "Fat", unit: "g" },
   fiber: { title: "Fiber", unit: "g" },
   water: { title: "Hydration", unit: "oz" },
-  inflammation: { title: "Inflammation ScoreT", unit: "/10" },
+  inflammation: { title: "Inflammation Score™", unit: "/10" },
   sodium: { title: "Sodium", unit: "mg" },
   addedSugar: { title: "Added sugar", unit: "g" },
   saturatedFat: { title: "Saturated fat", unit: "g" }
@@ -1332,9 +1332,9 @@ function observationEntryName(entry) {
   const label = contributionEntryLabel(entry);
   const description = String(entry.description || "entry").replace(/\s+/g, " ").trim();
   const shortened = description.length > 52
-    ? `${description.slice(0, 49).replace(/\s+\S*$/, "")}.`
+    ? `${description.slice(0, 49).replace(/\s+\S*$/, "")}…`
     : description;
-  return `${label} ("${shortened}")`;
+  return `${label} (“${shortened}”)`;
 }
 
 function contributionName(contribution) {
@@ -1484,7 +1484,7 @@ function metricStandoutObservation(metric, contributions, totals) {
   if (!contributions.length) return "Log an entry with an estimate to see a useful observation here.";
   const largest = contributions[0];
   const largestName = contributionName(largest);
-  if (metric === "inflammation") return `${largestName} had today's highest estimated food-pattern impact at ${formatEstimateNumber(largest.values.primary)}/10. This score describes the logged meal pattern; it is not a medical test or diagnosis.`;
+  if (metric === "inflammation") return `${largestName} had today’s highest estimated food-pattern impact at ${formatEstimateNumber(largest.values.primary)}/10. This score describes the logged meal pattern; it is not a medical test or diagnosis.`;
   if (metric === "protein") {
     const efficiencyCandidates = contributions.filter((contribution) => contribution.values.primary > 0 && contributionCalories(contribution) > 0);
     const efficient = efficiencyCandidates.sort((a, b) => {
@@ -1515,7 +1515,7 @@ function metricStandoutObservation(metric, contributions, totals) {
   if (metric === "sodium") return `${largestName} contributed the most estimated sodium at about ${Math.round(largest.values.primary).toLocaleString()}mg. Restaurant meals and sauces can vary substantially, so label or published values are strongest.`;
   if (metric === "addedSugar") return `${largestName} contributed the most estimated added sugar at about ${formatEstimateNumber(largest.values.primary)}g.`;
   if (metric === "saturatedFat") return `${largestName} contributed the most estimated saturated fat at about ${formatEstimateNumber(largest.values.primary)}g.`;
-  return `${largestName} contributed the most energy at about ${Math.round(largest.values.primary).toLocaleString()} calories. Calories show quantity of energy-not nutrition quality by themselves.`;
+  return `${largestName} contributed the most energy at about ${Math.round(largest.values.primary).toLocaleString()} calories. Calories show quantity of energy—not nutrition quality by themselves.`;
 }
 
 let metricBreakdownReturnFocus = null;
@@ -1553,13 +1553,13 @@ function renderMetricBreakdown(metric) {
       const shareLabel = metric === "inflammation" ? inflammationBand(values.primary).label : `${share}% of this total`;
       const evidenceSource = contributionEvidenceSource({ entry, component });
       return `<li>
-        <span class="metric-contribution-main"><strong>${escapeHtml(displayName)}</strong><small>${escapeHtml(sourceLabel)} � ${escapeHtml(shareLabel)}</small></span>
+        <span class="metric-contribution-main"><strong>${escapeHtml(displayName)}</strong><small>${escapeHtml(sourceLabel)} · ${escapeHtml(shareLabel)}</small></span>
         <span class="metric-contribution-value">${escapeHtml(formatMetricContribution(metric, values))}</span>
         <span class="metric-contribution-bar" aria-hidden="true"><span style="width:${share}%"></span></span>
         <small class="metric-contribution-source"><b>Source:</b> ${escapeHtml(evidenceSource)}</small>
       </li>`;
     }).join("")
-    : `<li class="metric-contribution-empty">${unitemizedCount ? "Adding ingredient details." : "Nothing to break down yet."}</li>`;
+    : `<li class="metric-contribution-empty">${unitemizedCount ? "Adding ingredient details…" : "Nothing to break down yet."}</li>`;
   $("#metric-standout").hidden = !contributions.length;
   if (contributions.length) $("#metric-standout-copy").textContent = metricStandoutObservation(metric, contributions, totals);
 }
@@ -1631,8 +1631,8 @@ function renderCoachFeedback(providedTotals) {
   const pending = state.entries.some((entry) => entry.status === "pending_estimate");
   if (!state.entries.length) {
     title.textContent = personalTitle("Ready when you are.");
-    support.textContent = "No pressure to make today perfect. Log your next meal or drink and we'll take it one choice at a time.";
-    suggestion.textContent = "Start with what you actually had-close enough is good enough.";
+    support.textContent = "No pressure to make today perfect. Log your next meal or drink and we’ll take it one choice at a time.";
+    suggestion.textContent = "Start with what you actually had—close enough is good enough.";
     return;
   }
   if (pending) {
@@ -1643,7 +1643,7 @@ function renderCoachFeedback(providedTotals) {
       : "Your entry is saved and still needs a nutrition estimate.";
     suggestion.textContent = estimating
       ? "You can keep logging while this estimate finishes."
-      : "Open Entries  View unfinished entries and choose Retry estimate when your AI connection is ready.";
+      : "Open Entries → View unfinished entries and choose Retry estimate when your AI connection is ready.";
     return;
   }
 
@@ -1667,76 +1667,76 @@ function renderCoachFeedback(providedTotals) {
   const preferenceLabel = preferences.has("keto") ? "keto" : preferences.has("better blood sugar") && !preferences.has("low carb") ? "blood-sugar-aware" : "low-carb";
   const affirmationPools = {
     supportive: [
-      "You're paying attention, and that counts.",
+      "You’re paying attention, and that counts.",
       "Small check-ins can make a real difference.",
-      "You're giving yourself useful information.",
+      "You’re giving yourself useful information.",
       "A little consistency goes a long way.",
-      "You're keeping your goals in view.",
+      "You’re keeping your goals in view.",
       "This is practical progress.",
-      "You're learning what works for you.",
+      "You’re learning what works for you.",
       "Each honest entry adds clarity.",
-      "You're building a clearer picture.",
-      "You're making room for better choices.",
-      "Today's effort is worth noticing.",
-      "You're staying connected to your goals.",
-      "You're taking this one choice at a time.",
+      "You’re building a clearer picture.",
+      "You’re making room for better choices.",
+      "Today’s effort is worth noticing.",
+      "You’re staying connected to your goals.",
+      "You’re taking this one choice at a time.",
       "Your follow-through is taking shape.",
-      "You're showing up for yourself today.",
+      "You’re showing up for yourself today.",
       "This check-in is a useful step."
     ],
     direct: [
-      "You're keeping the day accountable.",
+      "You’re keeping the day accountable.",
       "The picture is getting clearer.",
-      "Today's log gives you something to act on.",
-      "You're staying on top of the details.",
+      "Today’s log gives you something to act on.",
+      "You’re staying on top of the details.",
       "The numbers are ready to work for you.",
-      "You've made today visible.",
+      "You’ve made today visible.",
       "This is information you can use.",
-      "You're keeping your goals measurable.",
-      "Today's choices are coming into focus.",
-      "You're building a useful record.",
+      "You’re keeping your goals measurable.",
+      "Today’s choices are coming into focus.",
+      "You’re building a useful record.",
       "The check-in is done; now use it.",
-      "You're keeping momentum practical.",
+      "You’re keeping momentum practical.",
       "The log is doing its job.",
-      "You've got a clear read on today.",
+      "You’ve got a clear read on today.",
       "This is a solid point to adjust from.",
-      "You're turning choices into usable data."
+      "You’re turning choices into usable data."
     ],
     data_focused: [
       "Your daily picture is becoming more complete.",
-      "You're building a useful baseline.",
-      "Today's data is taking shape.",
+      "You’re building a useful baseline.",
+      "Today’s data is taking shape.",
       "Each entry improves the pattern.",
-      "You're adding useful context to the numbers.",
+      "You’re adding useful context to the numbers.",
       "Your trends start with check-ins like this.",
       "The record is getting more informative.",
-      "You're creating data you can learn from.",
-      "Today's totals have useful context.",
-      "You're making your progress measurable.",
+      "You’re creating data you can learn from.",
+      "Today’s totals have useful context.",
+      "You’re making your progress measurable.",
       "Another data point is in place.",
       "Your choices are becoming easier to compare.",
-      "You're building a clearer trend line.",
+      "You’re building a clearer trend line.",
       "The day is becoming easier to evaluate.",
-      "You're capturing the details that matter.",
+      "You’re capturing the details that matter.",
       "This check-in strengthens the bigger picture."
     ],
     playful: [
-      "Nice-today's picture is coming together.",
-      "You've put another useful clue on the board.",
+      "Nice—today’s picture is coming together.",
+      "You’ve put another useful clue on the board.",
       "A small check-in, a clearer day.",
       "The log is earning its keep.",
-      "You're giving Future You something useful.",
+      "You’re giving Future You something useful.",
       "Another piece of the puzzle is in place.",
-      "You've got the day talking.",
-      "That's one more menu mystery solved.",
+      "You’ve got the day talking.",
+      "That’s one more menu mystery solved.",
       "Your food story is getting clearer.",
       "Tiny check-in, useful payoff.",
       "The numbers have entered the chat.",
-      "You've kept the day from flying under the radar.",
+      "You’ve kept the day from flying under the radar.",
       "Another choice, now accounted for.",
-      "You're making the invisible visible.",
+      "You’re making the invisible visible.",
       "The dashboard has something useful to say.",
-      "You've added a little more clarity to the plate."
+      "You’ve added a little more clarity to the plate."
     ]
   };
   const now = new Date();
@@ -1753,7 +1753,7 @@ function renderCoachFeedback(providedTotals) {
   if (fiberFocus) summaryMetrics.push(`${Math.round(totals.fiber)}g fiber`);
   if (hydrationFocus) summaryMetrics.push(`${Math.round(totals.water)} oz hydration`);
   if (inflammationFocus && inflammationSummary.score !== null) {
-    summaryMetrics.push(`Inflammation ScoreT ${formatEstimateNumber(inflammationSummary.score)}/10 (${inflammationBand(inflammationSummary.score).label.toLowerCase()})`);
+    summaryMetrics.push(`Inflammation Score™ ${formatEstimateNumber(inflammationSummary.score)}/10 (${inflammationBand(inflammationSummary.score).label.toLowerCase()})`);
   }
   support.textContent = `So far: ${new Intl.ListFormat(undefined, { style: "long", type: "conjunction" }).format(summaryMetrics)}.`;
   const roundedNetCarbs = Math.round(totals.netCarbs);
@@ -1762,12 +1762,12 @@ function renderCoachFeedback(providedTotals) {
     : null;
   const netCarbGuardrail = state.netCarbGoal
     ? roundedNetCarbs >= state.netCarbGoal
-      ? `You're at about ${roundedNetCarbs}g net carbs against your ${state.netCarbGoal}g daily ceiling. For the rest of today, choose options with as close to zero additional net carbs as practical.`
+      ? `You’re at about ${roundedNetCarbs}g net carbs against your ${state.netCarbGoal}g daily ceiling. For the rest of today, choose options with as close to zero additional net carbs as practical.`
       : `You have about ${netCarbRemaining}g net carbs left before your ${state.netCarbGoal}g daily ceiling, so keep the next choice within that allowance.`
     : "";
 
   if (caloriePercent >= 1.1) {
-    suggestion.textContent = "You're above your calorie target, but one day is information-not failure. Choose a satisfying protein-and-produce option if you're hungry, and keep fluids within your saved hydration target.";
+    suggestion.textContent = "You’re above your calorie target, but one day is information—not failure. Choose a satisfying protein-and-produce option if you’re hungry, and keep fluids within your saved hydration target.";
   } else if (waterPercent < 0.35 && new Date().getHours() >= 12) {
     suggestion.textContent = `Hydration is the clearest opportunity right now. ${hydrationGuidance.message}`;
   } else if (proteinPercent + 0.15 < caloriePercent) {
@@ -1799,7 +1799,7 @@ function renderCoachFeedback(providedTotals) {
   }
   if (inflammationFocus) {
     if (inflammationSummary.score === null) {
-      suggestion.textContent += " Your inflammation-focused preference is saved; scored meals will include the Inflammation ScoreT and food-by-food context.";
+      suggestion.textContent += " Your inflammation-focused preference is saved; scored meals will include the Inflammation Score™ and food-by-food context.";
     } else {
       const score = inflammationSummary.score;
       const highestNutrition = inflammationSummary.highest?.entry?.nutrition_estimate || {};
@@ -1813,11 +1813,11 @@ function renderCoachFeedback(providedTotals) {
         ? ` The main items worth watching were ${new Intl.ListFormat(undefined, { style: "long", type: "conjunction" }).format(watchFoods)}.`
         : "";
       if (score <= 3) {
-        suggestion.textContent += " Your logged meals currently lean toward the lower end of the Inflammation ScoreT scale. Keep the whole-food pattern working for you.";
+        suggestion.textContent += " Your logged meals currently lean toward the lower end of the Inflammation Score™ scale. Keep the whole-food pattern working for you.";
       } else if (score <= 6) {
         suggestion.textContent += ` Your inflammation-focused pattern is mixed so far.${foodContext} Open a meal's details to see the helpful and worth-watching foods.`;
       } else {
-        suggestion.textContent += ` Your Inflammation ScoreT is toward the higher end today.${foodContext} A useful next choice is minimally processed protein, colorful non-starchy vegetables, and a clearly identified cooking oil or sauce.`;
+        suggestion.textContent += ` Your Inflammation Score™ is toward the higher end today.${foodContext} A useful next choice is minimally processed protein, colorful non-starchy vegetables, and a clearly identified cooking oil or sauce.`;
       }
     }
   }
@@ -1968,7 +1968,7 @@ function reportLineChart(definition, dailySeries) {
   return `<article class="report-chart-card ${hasGoal ? "has-goal" : "no-goal"}">
     <div class="report-metric-heading"><strong>${definition.label}</strong><span>${Math.round(average).toLocaleString()}${definition.unit}${hasGoal ? ` / ${Math.round(goal).toLocaleString()}${definition.unit}` : " average"}</span></div>
     ${hasGoal ? `<span class="report-average-track ${average > goal ? "is-over" : ""}" aria-label="Average ${Math.round(average)}${definition.unit} out of ${Math.round(goal)}${definition.unit}"><i class="report-average-fill" style="width:${goalPercent.toFixed(1)}%"></i><i class="report-average-excess" style="width:${excessPercent.toFixed(1)}%"></i></span>` : ""}
-    <div class="report-trend-label"><span>Daily progression</span><small>${escapeHtml(firstDate)}-${escapeHtml(lastDate)}</small></div>
+    <div class="report-trend-label"><span>Daily progression</span><small>${escapeHtml(firstDate)}–${escapeHtml(lastDate)}</small></div>
     <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(`${definition.label} by logged day. ${spokenValues}`)}">
       <line class="report-chart-baseline" x1="${left}" y1="${height - bottom}" x2="${width - right}" y2="${height - bottom}"></line>
       ${targetLine}
@@ -2023,11 +2023,11 @@ function renderReport(period, range, entries, weightEntries = state.weightEntrie
   const dateFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
   const rangeLabel = period === "daily"
     ? dateFormat.format(range.start)
-    : `${dateFormat.format(range.start)}-${dateFormat.format(range.end)}`;
+    : `${dateFormat.format(range.start)}–${dateFormat.format(range.end)}`;
   const weightSummary = weightReportMetrics(range, weightEntries);
   const inflammationValue = inflammation.score === null
     ? "No scored meals"
-    : `${inflammation.score.toFixed(1)}/10 � ${inflammationBand(inflammation.score).label}`;
+    : `${inflammation.score.toFixed(1)}/10 · ${inflammationBand(inflammation.score).label}`;
   const optionalReportMetrics = [
     state.optionalMetrics.includes("sodium") ? [`Sodium${averageLabel}`, totals.sodium === null ? "Not estimated" : averageValue(totals.sodium, "mg")] : null,
     state.optionalMetrics.includes("addedSugar") ? [`Added sugar${averageLabel}`, totals.addedSugar === null ? "Not estimated" : averageValue(totals.addedSugar, "g")] : null,
@@ -2042,13 +2042,13 @@ function renderReport(period, range, entries, weightEntries = state.weightEntrie
     [`Fat${averageLabel}`, averageValue(totals.fat, "g")],
     [`Fiber${averageLabel}`, averageValue(totals.fiber, "g")],
     [`Hydration${averageLabel}`, averageValue(totals.water, "oz")],
-    ["Inflammation ScoreT average/scored day", inflammationValue],
+    ["Inflammation Score™ average/scored day", inflammationValue],
     ...optionalReportMetrics,
     ...weightSummary.metrics
   ];
   const inflammationCoverage = inflammation.scoredMeals
-    ? ` The Inflammation ScoreT average uses ${inflammation.scoredMeals} scored ${inflammation.scoredMeals === 1 ? "meal" : "meals"} across ${inflammation.scoredDays} ${inflammation.scoredDays === 1 ? "day" : "days"}.${inflammation.unscoredMeals ? ` ${inflammation.unscoredMeals} earlier ${inflammation.unscoredMeals === 1 ? "meal does" : "meals do"} not yet have an impact score and were not treated as zero.` : ""}`
-    : " No meals in this period include an Inflammation ScoreT yet; missing scores are never treated as zero.";
+    ? ` The Inflammation Score™ average uses ${inflammation.scoredMeals} scored ${inflammation.scoredMeals === 1 ? "meal" : "meals"} across ${inflammation.scoredDays} ${inflammation.scoredDays === 1 ? "day" : "days"}.${inflammation.unscoredMeals ? ` ${inflammation.unscoredMeals} earlier ${inflammation.unscoredMeals === 1 ? "meal does" : "meals do"} not yet have an impact score and were not treated as zero.` : ""}`
+    : " No meals in this period include an Inflammation Score™ yet; missing scores are never treated as zero.";
   const completeness = `Average based on ${averagedDays} included ${averagedDays === 1 ? "day" : "days"}. ${totalLoggedDays} of ${range.days} completed calendar days contained entries.${pendingDays ? ` ${pendingDays} ${pendingDays === 1 ? "day was" : "days were"} excluded because a nutrition estimate is still pending.` : ""}${inflammationCoverage} Some logged days may be incomplete; entering every meal and drink provides more accurate averages and long-term trends.`;
   $("#report-range").textContent = rangeLabel;
   $("#report-period-title").textContent = `${range.label} report`;
@@ -2247,7 +2247,7 @@ $("#use-restaurant-location").addEventListener("click", () => {
     return;
   }
   button.disabled = true;
-  status.textContent = "Waiting for your browser's location permission...";
+  status.textContent = "Waiting for your browser’s location permission...";
   navigator.geolocation.getCurrentPosition(
     (position) => {
       const accuracyMeters = Math.max(0, Math.round(Number(position.coords.accuracy) || 0));
@@ -2299,7 +2299,7 @@ function openCoachAction(mode) {
   const restaurantMode = mode === "restaurant";
   const recipeMode = mode === "recipe";
   if (restaurantMode || recipeMode) clearCoachPhoto(); else clearRestaurantLocation();
-  $("#coach-action-title").textContent = restaurantMode ? "Restaurant Mode" : recipeMode ? "Recreate a Favorite Meal � Beta" : "Plan Your Next Meal";
+  $("#coach-action-title").textContent = restaurantMode ? "Restaurant Mode" : recipeMode ? "Recreate a Favorite Meal · Beta" : "Plan Your Next Meal";
   $("#coach-action-prompt").textContent = restaurantMode
     ? "For local results, start with your ZIP or ZIP+4. Then enter a restaurant, menu item, or what you are considering ordering."
     : recipeMode
@@ -2365,7 +2365,7 @@ function renderRestaurantPlan(rawPlan) {
       const address = String(option.address || "").trim();
       const mapUrl = restaurantMapUrl(restaurantName, address);
       const fullOrder = String(option.order || "").replace(/\s+/g, " ").trim();
-      const conciseOrder = fullOrder.length > 180 ? `${fullOrder.slice(0, 177).replace(/\s+\S*$/, "")}.` : fullOrder;
+      const conciseOrder = fullOrder.length > 180 ? `${fullOrder.slice(0, 177).replace(/\s+\S*$/, "")}…` : fullOrder;
       const published = option.evidence_type === "restaurant_published" && sourceUrl;
       return `<article class="restaurant-choice">
         <span class="restaurant-choice-letter" aria-hidden="true">${restaurantChoiceLetters[index]}</span>
@@ -2373,12 +2373,12 @@ function renderRestaurantPlan(rawPlan) {
         ${substitutions.length ? `<ul class="restaurant-substitutions" aria-label="Accepted substitutions">${substitutions.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>` : ""}
         <div class="restaurant-choice-metrics"><span><strong>${formatEstimateNumber(option.calories)} cal</strong>Energy</span><span><strong>${formatEstimateNumber(option.protein_g)}g</strong>Protein</span><span><strong>${formatEstimateNumber(option.net_carbs_g)}g</strong>Net carbs</span><span><strong>${formatEstimateNumber(option.fiber_g)}g</strong>Fiber</span></div>
         <p class="restaurant-choice-why">${escapeHtml(String(option.why || ""))}</p>
-        <p class="restaurant-choice-source">${published ? `Restaurant-published values � <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">view source</a>` : "Meal Daddy estimate � published values were not confirmed"}</p>
+        <p class="restaurant-choice-source">${published ? `Restaurant-published values · <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">view source</a>` : "Meal Daddy estimate · published values were not confirmed"}</p>
         <button class="button button-quiet" type="button" data-review-restaurant-option="${index}">Add photos / review ${restaurantChoiceLetters[index]}</button>
-        <button class="button" type="button" data-log-restaurant-option="${index}">Add ${restaurantChoiceLetters[index]} to Today's Entries</button>
+        <button class="button" type="button" data-log-restaurant-option="${index}">Add ${restaurantChoiceLetters[index]} to Today’s Entries</button>
       </article>`;
     }).join("")}
-    <p class="restaurant-plan-note">Nutrition varies by location, preparation, portion, and substitutions. Choosing an option adds the customized order to Today's Entries. You can save it as a favorite from the entry afterward.</p>
+    <p class="restaurant-plan-note">Nutrition varies by location, preparation, portion, and substitutions. Choosing an option adds the customized order to Today’s Entries. You can save it as a favorite from the entry afterward.</p>
   </section>`;
   return true;
 }
@@ -2438,7 +2438,7 @@ $("#coach-action-result").addEventListener("click", async (event) => {
   const option = state.restaurantPlan.options[Number(button.dataset.logRestaurantOption)];
   if (!option) return;
   button.disabled = true;
-  button.textContent = "Adding to Today's Entries.";
+  button.textContent = "Adding to Today’s Entries…";
   const ledgerEntry = restaurantOptionToLedgerEntry(state.restaurantPlan, option);
   const { error } = await supabase.from("ledger_entries").insert({
     user_id: user.id,
@@ -2453,12 +2453,12 @@ $("#coach-action-result").addEventListener("click", async (event) => {
   if (error) {
     toast(error.message || "The restaurant choice could not be added.");
     button.disabled = false;
-    button.textContent = `Add ${option.label} to Today's Entries`;
+    button.textContent = `Add ${option.label} to Today’s Entries`;
     return;
   }
   await loadLedger();
-  button.textContent = `Added ${option.label} to Today's Entries`;
-  toast(`${state.restaurantPlan.restaurant} option ${option.label} was added to Today's Entries.`);
+  button.textContent = `Added ${option.label} to Today’s Entries`;
+  toast(`${state.restaurantPlan.restaurant} option ${option.label} was added to Today’s Entries.`);
 });
 
 $("#coach-action-result").addEventListener("submit", async (event) => {
@@ -2471,7 +2471,7 @@ $("#coach-action-result").addEventListener("submit", async (event) => {
   if (!rating) { status.textContent = "Choose a rating from 1 to 5."; return; }
   status.textContent = "Saving your beta feedback...";
   const { error } = await supabase.from("recipe_beta_feedback").insert({ user_id: user.id, saved_recipe_id: savedRecipeId || null, rating, comment: form.querySelector("textarea").value.trim() });
-  status.textContent = error ? "Feedback could not be saved yet." : "Thank you-your feedback will help shape this feature.";
+  status.textContent = error ? "Feedback could not be saved yet." : "Thank you—your feedback will help shape this feature.";
 });
 
 $("#coach-action-form").addEventListener("submit", async (event) => {
@@ -2946,7 +2946,7 @@ $("#ledger-list").addEventListener("click", async (event) => {
   }
   if (deleteButton) {
     const entry = entryById(deleteButton.dataset.deleteEntry);
-    if (!entry || !window.confirm(`Delete "${entry.description}"? This removes it from your history and cannot be undone.`)) return;
+    if (!entry || !window.confirm(`Delete “${entry.description}”? This removes it from your history and cannot be undone.`)) return;
     deleteButton.disabled = true;
     deleteButton.textContent = "Deleting...";
     const { data, error } = await supabase
@@ -2965,7 +2965,7 @@ $("#ledger-list").addEventListener("click", async (event) => {
     const photoPaths = mealPhotoPaths(entry.nutrition_estimate).filter(path => path.startsWith(`${user.id}/`) && !path.includes('..'));
     if (photoPaths.length) await supabase.storage.from('meal-photos').remove(photoPaths);
     await loadLedger();
-    toast("Entry deleted. You can log it again whenever you're ready.");
+    toast("Entry deleted. You can log it again whenever you’re ready.");
   }
 });
 
@@ -3094,7 +3094,7 @@ $("#ledger-list").addEventListener("submit", async (event) => {
   }
   try {
     if (files.length) {
-      if (photoStatus) photoStatus.textContent = "Uploading photos.";
+      if (photoStatus) photoStatus.textContent = "Uploading photos…";
       uploadedPhotos.push(...await uploadMealPhotos(files, mealPhotoPaths(entry.nutrition_estimate), user.id, supabase.storage.from('meal-photos')));
     }
   } catch (error) {
@@ -3558,8 +3558,8 @@ $("#feedback-form").addEventListener("submit", async (event) => {
   }, { onConflict: "user_id" });
   button.disabled = false;
   const successMessage = publicDisplayConsent
-    ? "Thank you-your feedback and sharing permission are saved."
-    : "Thank you-your private feedback is saved.";
+    ? "Thank you—your feedback and sharing permission are saved."
+    : "Thank you—your private feedback is saved.";
   $("#feedback-status").textContent = error ? "Feedback could not be saved." : successMessage;
   toast(error ? error.message : successMessage);
 });
@@ -3570,7 +3570,7 @@ window.addEventListener("mealdaddy:beta-connection-changed", () => {
   const status = $("#quick-entry-analysis-status");
   if (status) status.hidden = true;
   renderLedger();
-  if (state.pendingEstimateCount) toast("Connection choice saved. Open Entries  View unfinished entries to retry saved meals when ready.");
+  if (state.pendingEstimateCount) toast("Connection choice saved. Open Entries → View unfinished entries to retry saved meals when ready.");
 });
 $("#sign-out").addEventListener("click", async () => { await supabase.auth.signOut(); location.replace("./auth.html"); });
 supabase.auth.onAuthStateChange((event) => { if (event === "SIGNED_OUT") location.replace("./auth.html"); });
