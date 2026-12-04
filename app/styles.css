@@ -454,7 +454,19 @@ h2 { font-size: clamp(1.65rem, 3vw, 2.6rem); line-height: 1.06; letter-spacing: 
 .meal-impact-add { justify-self: start; }
 .ledger-portion-button { color: var(--orange); }
 .ledger-undo-portion { color: var(--muted); font-size: .66rem; }
-.ledger-edit-form { grid-column: 2 / -1; display: grid; grid-template-columns: minmax(120px, .35fr) 1fr; gap: 10px; border-radius: 14px; padding: 12px; background: var(--soft); }
+.ledger-edit-form { grid-column: 2 / -1; display: grid; grid-template-columns: minmax(120px, .35fr) 1fr; align-items: start; gap: 10px; border-radius: 14px; padding: 12px; background: var(--soft); }
+.ledger-edit-form [data-meal-portion], .ledger-edit-form [data-meal-photos] { grid-column: 1 / -1; min-width: 0; margin: 0; }
+.ledger-edit-form [data-meal-portion] input { max-width: 150px; height: 42px; }
+.ledger-edit-form [data-meal-photos] { display: grid; gap: 10px; border: 1px solid #64786d; border-radius: 10px; padding: 12px; color: #172f25; }
+.ledger-edit-form [data-meal-photos] :is(legend, p, small, label) { color: #172f25; }
+.ledger-edit-form [data-meal-photos] legend { padding: 0 4px; font-weight: 750; }
+.ledger-edit-form [data-meal-photos] p { margin: 0; font-size: .75rem; line-height: 1.5; }
+.ledger-edit-form [data-meal-photos] label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; }
+.ledger-edit-form [data-meal-photos] input[type="checkbox"] { width: 20px; height: 20px; min-height: 20px; padding: 0; flex: 0 0 20px; accent-color: #173f35; }
+.ledger-edit-form [data-meal-photos] input[type="file"] { padding: 8px; }
+.v1-live .ledger-actions :is(.ledger-edit-button, .ledger-favorite-button), .v1-live .ledger-card #refresh-ledger { color: #ddf65d; }
+.v1-live .ledger-item small { color: var(--v1-muted); }
+.v1-live .ledger-edit-form small { color: #172f25; }
 .ledger-edit-form label { display: grid; gap: 5px; color: var(--ink); font-size: .7rem; font-weight: 750; }
 .ledger-edit-form input, .ledger-edit-form select { width: 100%; min-height: 42px; border: 1px solid #64786d; border-radius: 10px; padding: 0 10px; color: var(--ink); background: white; }
 .ledger-edit-form small { color: var(--ink); }
