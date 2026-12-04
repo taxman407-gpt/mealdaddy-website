@@ -1,4 +1,4 @@
-import { inflammationImpact, inflammationScore } from "./inflammation-impact.js?v=20260813-4";
+import { inflammationImpact, inflammationScore } from "./inflammation-impact.js?v=20261204-release-1";
 
 const nutritionFields = [
   "calories",

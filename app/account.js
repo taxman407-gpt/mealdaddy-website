@@ -1,5 +1,5 @@
-import { invokeAuthenticated, supabase, requireSession } from "./supabase-client.js?v=20261004-1";
-import { clearLocalSavedFoods, getDeviceSavedFoods } from "./saved-foods-store.js?v=20260929-1";
+import { invokeAuthenticated, supabase, requireSession } from "./supabase-client.js?v=20261204-release-1";
+import { clearLocalSavedFoods, getDeviceSavedFoods } from "./saved-foods-store.js?v=20261204-release-1";
 import { metricLabel, normalizeMetricOrder, normalizeOptionalMetrics } from "./metric-order.js?v=20261004-3";
 
 import { createOwnerToolsController } from "./account-owner-tools.js?v=20261008-1";

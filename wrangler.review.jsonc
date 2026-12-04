@@ -1,0 +1,17 @@
+{
+  "name": "mealdaddy-release-review",
+  "main": "worker.review.js",
+  "compatibility_date": "2026-07-27",
+  "workers_dev": true,
+  "preview_urls": false,
+  "build": {
+    "command": "npm run build && node scripts/build-release-review.mjs"
+  },
+  "assets": {
+    "directory": "./dist-review",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

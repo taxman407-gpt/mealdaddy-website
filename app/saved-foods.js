@@ -1,3 +1,4 @@
+import { scaleSavedMealPortion, mealDescriptionWithPortion } from "./meal-portion.js?v=20261204-release-1";
 import {
   deleteLocalSavedFood,
   getCachedSyncedFoods,
@@ -8,13 +9,13 @@ import {
   saveDeviceFood,
   setSavedFoodStorageMode,
   updateSyncedFoodCache
-} from "./saved-foods-store.js?v=20260813-4";
+} from "./saved-foods-store.js?v=20261204-release-1";
 import {
   favoriteMealFromEstimate,
   favoriteMealNutritionFields,
   normalizeFavoriteComponents
 } from "./favorite-meal.js?v=20261004-1";
-import { weightedInflammationScore } from "./inflammation-impact.js?v=20260813-4";
+import { weightedInflammationScore } from "./inflammation-impact.js?v=20261204-release-1";
 import { preparePrivateImage } from "./private-image.js?v=20261004-1";
 
 const allowedPhotoTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -124,6 +125,25 @@ function normalizedFood(food) {
     }
   });
   return normalized;
+}
+
+export function hasManualNutritionChanges(food, previousFood) {
+  return Boolean(previousFood) && numericFields.some(field=>numberValue(food[field])!==numberValue(previousFood[field]));
+}
+
+export function manualFavoriteNutrition(food, previousFood) {
+  const sameRecipe = previousFood && ["name","brand_or_restaurant","serving_description","notes"].every(field=>String(food[field]||"").trim()===String(previousFood[field]||"").trim());
+  const score = sameRecipe ? weightedInflammationScore(previousFood.components) : null;
+  const component = {name: `${food.name} — manually entered totals`.slice(0,80), evidence_type:"description_estimate", confidence:food.confidence, ...Object.fromEntries(numericFields.map(field=>[field,numberValue(food[field])]))};
+  if(score!==null)Object.assign(component,{inflammation_score:score,inflammation_impact:score<=3?"helpful":score<=6?"neutral":"watch",inflammation_note:"Previous ingredient-composition estimate retained; nutrition totals were entered manually."});
+  return {...food,evidence_type:"manual",components:[component]};
+}
+
+export function needsFavoriteRecalculation(food, previousFood, force = false) {
+  if(force)return true;
+  if(previousFood && (hasManualNutritionChanges(food,previousFood) || previousFood.evidence_type==="manual" || food.evidence_type==="manual"))return false;
+  if(previousFood)return ["name", "brand_or_restaurant", "serving_description", "notes"].some(field=>String(food[field]||"").trim()!==String(previousFood[field]||"").trim());
+  return food.item_type === "home_meal" && Boolean(food.notes?.trim()) && ["calories","protein_g","carbs_g","fat_g"].every(field=>numberValue(food[field])===0);
 }
 
 export function findSavedFoodMatch(foods, description) {
@@ -392,7 +412,7 @@ export async function initializeSavedFoods({
     if (!food.components.length) return "";
     return `<details class="saved-food-evidence">
       <summary>How values were calculated</summary>
-      <ul>${food.components.map((component) => `<li><span>${escapeHtml(component.name)}</span><span>${escapeHtml(componentEvidenceLabels[component.evidence_type] || "Estimated")}</span></li>`).join("")}</ul>
+      <ul>${food.components.map((component) => `<li><span>${escapeHtml(component.name)}</span><span>${escapeHtml(food.evidence_type === "manual" ? "Manually entered values" : componentEvidenceLabels[component.evidence_type] || "Estimated")} · ${formatNumber(component.calories)} cal · ${formatNumber(component.carbs_g)}g carbs · ${formatNumber(component.fiber_g)}g fiber</span></li>`).join("")}</ul>
     </details>`;
   }
 
@@ -555,6 +575,7 @@ export async function initializeSavedFoods({
   function populateReview(food, editingFood = null) {
     const normalized = normalizedFood(food);
     state.editingFood = editingFood;
+    state.reviewBaseline = normalized;
     $("#favorite-update-scope").hidden = !editingFood;
     const defaultUpdateScope = document.querySelector('input[name="favorite_update_scope"][value="today"]');
     if (defaultUpdateScope) defaultUpdateScope.checked = true;
@@ -797,8 +818,14 @@ export async function initializeSavedFoods({
       await Promise.all(matches.slice(index, index + 25).map(async (entry) => {
         const origin = entry.nutrition_estimate?.favorite_origin || {};
         const multiplier = Math.max(0.1, Math.min(50, numberValue(origin.servings) || 1));
-        const { description } = favoriteEntryDescription(food, multiplier);
-        const nutrition = favoriteEntryNutrition(food, multiplier, description);
+        let { description } = favoriteEntryDescription(food, multiplier);
+        let nutrition = favoriteEntryNutrition(food, multiplier, description);
+        if (entry.nutrition_estimate?.saved_portion_basis) {
+          const percentage = entry.nutrition_estimate.consumed_fraction * 100;
+          const portionDescription = mealDescriptionWithPortion(description, percentage);
+          nutrition = scaleSavedMealPortion({kind:"meal", status:"estimated", description, nutrition_estimate:nutrition}, portionDescription) || nutrition;
+          description = portionDescription;
+        }
         const photoPath = entry.nutrition_estimate?.photo_path;
         if (typeof photoPath === "string") nutrition.photo_path = photoPath;
         const { error: updateError } = await supabase
@@ -930,20 +957,23 @@ export async function initializeSavedFoods({
       return;
     }
     const previousFood = state.editingFood ? { ...state.editingFood } : null;
-    const recipeDescriptionChanged = previousFood && ["name", "brand_or_restaurant", "serving_description", "notes"].some((field) =>
-      String(food[field] || "").trim() !== String(previousFood[field] || "").trim()
-    );
+    const previewOnly = event.submitter?.id === "recalculate-saved-food";
+    const reviewBaseline = state.reviewBaseline || previousFood;
+    const submittedFood = JSON.stringify(food);
+    const needsRecalculation = needsFavoriteRecalculation(food, reviewBaseline, previewOnly);
+    const recalculateButton = $("#recalculate-saved-food");
     let recalculationSummary = "";
     const mode = previousFood
       ? previousFood.storage_scope === "device" ? "device_only" : "sync_cache"
       : selectedStorageMode();
     const keepPhoto = $("#saved-food-keep-photo").checked;
     button.disabled = true;
-    status.textContent = recipeDescriptionChanged
-      ? "Recipe details changed. Recalculating nutrition..."
+    recalculateButton.disabled = true;
+    status.textContent = needsRecalculation
+      ? "Recalculating nutrition from the recipe and serving..."
       : mode === "one_time" ? "Logging the reviewed values..." : "Saving your reviewed food...";
     try {
-      if (recipeDescriptionChanged) {
+      if (needsRecalculation) {
         if (!hasCurrentCoreMembership()) {
           showMembershipPrompt("Favorite", "updated");
           throw new Error("An active Meal Daddy Core membership is required to recalculate this favorite.");
@@ -958,6 +988,8 @@ export async function initializeSavedFoods({
           body: { itemType: food.item_type, context, textOnly: true }
         });
         if (error || !data?.food) throw new Error(await functionErrorMessage(error, "Meal Daddy could not recalculate this favorite."));
+        const invalidFields = numericFields.filter(field => typeof data.food[field] !== "number" || !Number.isFinite(data.food[field]) || data.food[field] < 0);
+        if(invalidFields.length || (food.item_type === "home_meal" && numericFields.every(field=>data.food[field]===0))) throw new Error("The analysis returned incomplete or all-zero recipe nutrition. Your saved values were not replaced. Try Recalculate nutrition again.");
         const recalculated = normalizedFood(data.food);
         recalculationSummary = nutritionChangeSummary(previousFood, recalculated);
         food = normalizedFood({
@@ -968,9 +1000,24 @@ export async function initializeSavedFoods({
           name: food.name,
           brand_or_restaurant: food.brand_or_restaurant,
           serving_description: food.serving_description,
-          notes: [food.notes, recalculated.notes].filter(Boolean).join(" ").slice(0, 1000)
+          notes: food.notes
         });
       }
+      if (needsRecalculation && JSON.stringify(reviewFormFood()) !== submittedFood) {
+        status.textContent = "Your edits changed during analysis. Nothing was saved. Recalculate again to use your latest changes.";
+        return;
+      }
+      if (previewOnly) {
+        numericFields.forEach((field) => setReviewField(field, food[field]));
+        setReviewField("evidence_type", food.evidence_type);
+        setReviewField("confidence", food.confidence);
+        state.reviewComponents = food.components;
+        state.reviewBaseline = food;
+        $("#saved-food-review-source").textContent = evidenceLabels[food.evidence_type];
+        status.textContent = "Nutrition recalculated for review. Nothing saved or logged. Select Save when you are ready.";
+        return;
+      }
+      if (!needsRecalculation && (hasManualNutritionChanges(food, reviewBaseline) || food.evidence_type === "manual")) food = manualFavoriteNutrition(food, reviewBaseline);
       if (mode === "one_time") {
         await logFood({ ...food, storage_scope: "one_time" }, 1, defaultMealLabel());
         closeEditor();
@@ -1001,7 +1048,7 @@ export async function initializeSavedFoods({
       await loadFoods();
       await onLedgerChange();
       closeEditor();
-      const recalculationNotice = recalculationSummary ? ` Nutrition updated: ${recalculationSummary}.` : recipeDescriptionChanged ? " Nutrition was recalculated; the reviewed totals did not materially change." : "";
+      const recalculationNotice = recalculationSummary ? ` Nutrition updated: ${recalculationSummary}.` : needsRecalculation ? " Nutrition was recalculated; the reviewed totals did not materially change." : "";
       toast(updatedTodayCount
         ? `${food.nickname || food.name} saved. ${updatedTodayCount} linked ${updatedTodayCount === 1 ? "entry" : "entries"} updated automatically.${recalculationNotice}`
         : `${food.nickname || food.name} saved to My Foods.${recalculationNotice}`);
@@ -1009,6 +1056,7 @@ export async function initializeSavedFoods({
       status.textContent = error.message || "The saved food could not be stored.";
     } finally {
       button.disabled = false;
+      recalculateButton.disabled = false;
     }
   });
 

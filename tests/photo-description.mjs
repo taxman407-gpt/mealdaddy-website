@@ -13,14 +13,19 @@ assert.match(edge, /Never count a pictured item once from the image and again fr
 assert.match(edge, /applyComponentTotals/);
 // Initial photo analysis can describe the image, but an edited description and
 // explicit consumed percentage must remain authoritative and survive retries.
-assert.match(edge, /const photoPath = editedText \? null : retainedPhotoPath/);
-assert.match(edge, /const finalDescription = photoPath && generatedDescription && !portion\.explicit \? generatedDescription : entry\.description/);
+assert.match(edge, /editedText && entry.nutrition_estimate\?\.analyze_photos !== true \? \[\] : retainedPhotoPaths/);
+assert.match(edge, /const finalDescription = photoPath && generatedDescription && !portion\.explicit && !hasUserDescription/);
 assert.match(edge, /description: finalDescription/);
 assert.match(edge, /entryDescription: finalDescription/);
 assert.match(edge, /unchangedEntryUpdate\(admin, user\.id, entry/);
 assert.match(edge, /needsPhotoDescription/);
 assert.match(app, /estimateData\?\.entryDescription/);
-assert.match(app, /entry\.description\.trim\(\)\.toLowerCase\(\) === "meal photo"/);
+// Pending photo entries use the same explicit recovery controls as other meals.
+// Merely opening the app must not send historical photos for another paid analysis.
+assert.match(app, /data-retry-estimate/);
+assert.match(app, /loadPendingEstimatePage/);
+const startup = app.slice(app.lastIndexOf("\ntry {\n  await restoreQuickDraft();"));
+assert.doesNotMatch(startup, /estimatePendingEntries\s*\(/);
 assert.match(app, /descriptionReconciliationNote/);
 
 const clarifiedPhotoEstimate = applyComponentTotals({
