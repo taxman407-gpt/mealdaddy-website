@@ -12,7 +12,7 @@ if(table==='subscriptions')data=[{plan_key:'core',status:'active'}];
 if(table==='ledger_entries'){if(insert){const row={...insert,id:crypto.randomUUID()};entries.push(row);data=[row];}else{data=entries.filter(e=>filters.every(([k,v])=>e[k]===v));if(patch)data=data.map(e=>Object.assign(e,patch));}}
 if(table==='adult_eligibility')data=[{confirmed_adult:true,policy_version:1}];
 return Promise.resolve({data:single?(data[0]||null):data,error:null,count:data.length}).then(resolve);}};return q;}
-export const supabase={from:query,auth:{onAuthStateChange(){return{data:{subscription:{unsubscribe(){}}}}},async signOut(){}},storage:{from(){return{async createSignedUrl(){return{data:null,error:null}},async remove(){return{error:null}}}}};
+export const supabase={from:query,auth:{onAuthStateChange(){return {data:{subscription:{unsubscribe(){}}}};},async signOut(){}},storage:{from(){return {async createSignedUrl(){return {data:null,error:null};},async remove(){return {error:null};}};}}};
 export async function requireSession(){document.body.classList.remove('auth-loading');initializeEntryFeedback();return{user};}
 export async function invokeAuthenticated(name,options={}){if(name==='estimate-entry'){const row=entries.find(e=>e.id===options.body.entryId);if(row){row.status='estimated';row.nutrition_estimate={...nutrient};}return{data:{ok:true,estimate:nutrient},error:null};}return{data:{ok:true},error:null};}
 `);
