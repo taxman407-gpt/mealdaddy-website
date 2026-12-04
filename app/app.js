@@ -3161,6 +3161,7 @@ $("#ledger-list").addEventListener("submit", async (event) => {
   const saveButton = form.querySelector('button[type="submit"]');
   if (saveButton.disabled) return;
   saveButton.disabled = true;
+  saveButton.textContent = "Saving...";
   const changes = {
     description,
     kind: targetKind,
@@ -3175,7 +3176,7 @@ $("#ledger-list").addEventListener("submit", async (event) => {
       const message = `${error.message} Your changes are still here and have not been saved.`;
       if (photoStatus) photoStatus.textContent = message;
       toast(message);
-      saveButton.disabled = false;
+      saveButton.disabled = false; saveButton.textContent = "Save";
       return;
     }
   }
@@ -3186,7 +3187,7 @@ $("#ledger-list").addEventListener("submit", async (event) => {
     }
   } catch (error) {
     if (photoStatus) photoStatus.textContent = error.message;
-    toast(error.message); saveButton.disabled = false; return;
+    toast(error.message); saveButton.disabled = false; saveButton.textContent = "Save"; return;
   }
   if (targetKind === "hydration") {
     changes.nutrition_estimate = { ounces };
@@ -3227,17 +3228,31 @@ $("#ledger-list").addEventListener("submit", async (event) => {
     ? editUpdate.is("nutrition_estimate", null)
     : editUpdate.eq("nutrition_estimate", JSON.stringify(entry.nutrition_estimate));
   // On an uncertain network result keep uploads: the write may have committed.
-  const { data: editedRow, error } = await editUpdate.select("id").maybeSingle().catch(error => ({ data: null, error }));
+  let editedRow, error;
+  try {
+    ({ data: editedRow, error } = await editUpdate.select("id").maybeSingle());
+  } catch (saveError) {
+    error = saveError;
+  }
   if (error || !editedRow) {
     if (!error && uploadedPhotos.length) await supabase.storage.from('meal-photos').remove(uploadedPhotos);
     toast(error?.message || "This entry changed in another tab or while calculating. Your draft is preserved; reload the latest meal before saving.");
     saveOpenEditDrafts();
-    saveButton.disabled = false;
+    saveButton.disabled = false; saveButton.textContent = "Save";
     return;
   }
   draftNavigation.close(`edit:${entry.id}`);
   await removeSavedDraft(`edit:${entry.id}`);
   await refreshLedgerAfterSave();
+  const savedMessage = `Saved as ${category}.`;
+  let confirmation = $("#ledger-save-status");
+  if (!confirmation) {
+    confirmation = document.createElement("p");
+    confirmation.id = "ledger-save-status";
+    confirmation.setAttribute("role", "status");
+    $("#ledger-list").before(confirmation);
+  }
+  confirmation.textContent = savedMessage;
   if (scaledPortion) {
     toast("Portion updated using your saved nutrition values.");
   } else if ((targetKind === "meal" && (descriptionChanged || kindChanged || analyzePhotos)) || estimateHydration) {
@@ -3246,7 +3261,7 @@ $("#ledger-list").addEventListener("submit", async (event) => {
   } else if (targetKind === "hydration") {
     toast(`Hydration updated: ${ounces} fl oz.`);
   } else {
-    toast(uploadedPhotos.length ? "Photos added to this meal. Saved nutrition was preserved." : "Meal label updated.");
+    toast(uploadedPhotos.length ? "Photos added to this meal. Saved nutrition was preserved." : savedMessage);
   }
 });
 
