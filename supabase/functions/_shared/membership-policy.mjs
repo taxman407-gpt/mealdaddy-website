@@ -7,7 +7,7 @@ export const membershipPlans = Object.freeze({
 export function lifetimePurchasePlan(key,availability){
  const plan=membershipPlans[key];
  const state=availability?.plans?.[key==='core_lifetime'?'core':'byo'];
- if(!plan||state?.capacity!==2000||typeof state.soldOut!=='boolean')throw new Error('Availability unavailable.');
+ if(!plan||(!Number.isSafeInteger(state?.capacity)||state.capacity<1)||typeof state.soldOut!=='boolean')throw new Error('Availability unavailable.');
  return state.soldOut ? {...plan,name:key==='core_lifetime'?'Standard Lifetime':'BYOK Lifetime',amountCents:key==='core_lifetime'?39500:29500,priceVariable:key==='core_lifetime'?'STRIPE_CORE_REGULAR_LIFETIME_PRICE_ID':'STRIPE_BYO_REGULAR_LIFETIME_PRICE_ID'} : plan;
 }
 export function assertPlanPrice(key,price,override=null){
