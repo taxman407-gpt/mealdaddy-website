@@ -1,3 +1,4 @@
+import { createByokVault } from "./byok-vault.js?v=20261206-byok-1";
 import { initializePhotoCamera } from "./photo-camera.js?v=20261206-menu-2";
 import { mealPhotoPaths, withAfterPhoto, photoMetadata, mealPhotoControls, renderPendingPhotos, addMealPhotos, showSavedPhotos, uploadMealPhotos } from "./meal-photos.js?v=20261206-photo-portion-4";
 import { createDraftNavigation } from "./draft-navigation.js?v=20261204-release-1";
@@ -100,6 +101,11 @@ document.querySelectorAll("[data-subview-back]").forEach((button) => {
 });
 
 const user = session.user;
+const byokVault = createByokVault(user.id);
+const personalRouteKey = `mealdaddy-personal-route:${user.id}`;
+let hasAdditionalByok = false;
+let membershipLoading;
+
 const mealDrafts = createMealDrafts(user.id);
 const draftNavigation = createDraftNavigation();
 let restoringDraft = false;
@@ -367,7 +373,71 @@ async function handleEstimateFailure(error, subject, action = "saved", entryId =
   return message;
 }
 
-async function prepareMemberAiConnection() { return null; }
+function personalRouteSelected() {
+  return state.membershipPlan === "byo" || (hasAdditionalByok && localStorage.getItem(personalRouteKey) === "personal");
+}
+
+function readyMembership() {
+  membershipLoading ||= loadMembership().catch(error => {
+    membershipLoading = null;
+    throw error;
+  });
+  return membershipLoading;
+}
+
+async function prepareMemberAiConnection() {
+  await readyMembership();
+  if (!personalRouteSelected()) return null;
+  const credentials = await byokVault.read();
+  if (!credentials) throw Object.assign(new Error("Open Pick a Plan → Your AI connection and enter your provider key before estimating."), {status:422, code:"AI_CONNECTION_REQUIRED"});
+  return credentials;
+}
+
+async function showProviderConnection() {
+  const eligible = state.membershipPlan === "byo" || hasAdditionalByok;
+  $("#provider-settings").hidden = !eligible;
+  if (!eligible) return;
+  $("#byok-hosted").hidden = !hasAdditionalByok;
+  try {
+    const connection = await byokVault.read();
+    if (connection) {
+      $("#byok-provider").value = connection.provider;
+      $("#byok-model").value = connection.model;
+    }
+    $("#byok-status").textContent = !personalRouteSelected() ? "Your Standard allowance is selected."
+      : connection ? `Personal connection selected · ${connection.provider}, ${connection.model}.` : "Enter your personal provider key to run an estimate.";
+  } catch { $("#byok-status").textContent = "This browser could not read the saved connection."; }
+}
+
+$("#byok-settings-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    const credentials = {provider:$("#byok-provider").value, model:$("#byok-model").value.trim(), key:$("#byok-key").value.trim()};
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,119}$/.test(credentials.model) || /\s/.test(credentials.key) || credentials.key.length < 12) {
+      throw new Error("Check the model ID and API key from your provider account.");
+    }
+    await byokVault.save(credentials, {remember:$("#byok-remember").checked});
+    if (hasAdditionalByok) localStorage.setItem(personalRouteKey, "personal");
+    $("#byok-key").value = "";
+    await showProviderConnection();
+  } catch (error) { $("#byok-status").textContent = error.message || "The connection could not be saved."; }
+  finally { button.disabled = false; }
+});
+$("#byok-remove").addEventListener("click", async () => {
+  try {
+    await byokVault.remove();
+    $("#byok-key").value = ""; $("#byok-model").value = "";
+    await showProviderConnection();
+  } catch { $("#byok-status").textContent = "The key could not be removed from this browser."; }
+});
+$("#byok-hosted").addEventListener("click", async () => {
+  if (!hasAdditionalByok) return;
+  localStorage.removeItem(personalRouteKey);
+  await showProviderConnection();
+});
 
 async function invokeMemberAi(functionName, options = {}) {
   try {
@@ -627,8 +697,6 @@ async function loadProfile() {
   $("#weight-unit").value = state.unitSystem;
   $("#tone-options").value = state.tone;
   renderCoachFeedback();
-  const provider = document.querySelector(`input[name="provider"][value="${state.provider}"]`);
-  if (provider) provider.checked = true;
 }
 
 function localDateValue(date = new Date()) {
@@ -817,7 +885,7 @@ async function loadWeightEntries() {
 }
 
 async function loadMembership() {
-  const [subscriptionResult, grantResult] = await Promise.all([
+  const [subscriptionResult, grantResult, licenseResult] = await Promise.all([
     supabase
       .from("subscriptions")
       .select("plan_key,status,trial_ends_at,current_period_ends_at,cancel_at_period_end")
@@ -825,29 +893,34 @@ async function loadMembership() {
       .maybeSingle(),
     supabase
       .from("complimentary_access_grants")
-      .select("access_type,status")
+      .select("access_type,status,plan_key")
       .eq("user_id", user.id)
-      .maybeSingle()
+      .maybeSingle(),
+    supabase.from("lifetime_licenses").select("plan_key,status,maintenance_paid_through").eq("user_id",user.id).maybeSingle()
   ]);
   if (subscriptionResult.error) throw subscriptionResult.error;
   if (grantResult.error) throw grantResult.error;
   const data = subscriptionResult.data;
-  const currentStripeMembership = data && ["trialing", "active", "past_due", "unpaid"].includes(data.status);
-  const familyAccess = !currentStripeMembership &&
-    grantResult.data?.access_type === "family" &&
-    grantResult.data.status === "active";
-  if (familyAccess) {
-    state.membershipPlan = "core";
+  if (licenseResult.error) throw licenseResult.error;
+  const grant = grantResult.data;
+  const activeGrant = grant?.status === "active" && ["family","beta"].includes(grant.access_type);
+  const license = licenseResult.data;
+  const activeLicense = license?.status === "paid" && Date.parse(license.maintenance_paid_through) > Date.now();
+  const paidMonthly = data && ["active","trialing"].includes(data.status);
+  const primary = paidMonthly ? data.plan_key : activeLicense ? license.plan_key : activeGrant ? (grant.plan_key || "core") : null;
+  hasAdditionalByok = primary === "core" && ((activeGrant && grant.plan_key === "byo") || (activeLicense && license.plan_key === "byo"));
+  if (!paidMonthly && (activeLicense || activeGrant)) {
+    state.membershipPlan = primary;
     state.membershipStatus = "active";
-    state.membershipAccess = "family";
+    state.membershipAccess = activeLicense ? "lifetime" : "family";
     $("#estimate-membership-prompt").hidden = true;
     $("#subscription").hidden = false;
     $("#plan-options").hidden = true;
     $("#trial-note").hidden = true;
-    $("#subscription-title").textContent = "Complimentary Family Access";
-    $("#subscription-copy").textContent = "Your Meal Daddy Core access is complimentary. No payment method or monthly fee is connected to this access.";
-    $("#billing-status").textContent = "Complimentary access active";
-    $("#provider-settings").hidden = true;
+    $("#subscription-title").textContent = activeLicense ? `${primary === "byo" ? "BYOK" : "Standard"} Lifetime` : grant.access_type === "family" ? "Complimentary Family Access" : "Complimentary Beta Access";
+    $("#subscription-copy").textContent = activeLicense ? `Maintenance through ${new Date(license.maintenance_paid_through).toLocaleDateString()}.` : primary === "byo" ? "Your BYOK access is complimentary. Your provider bills API usage separately." : "Your Meal Daddy Core access is complimentary. No payment method or monthly fee is connected to this access.";
+    $("#billing-status").textContent = activeLicense ? "Lifetime access active" : "Complimentary access active";
+    await showProviderConnection();
     return;
   }
   state.membershipPlan = data?.plan_key || null;
@@ -870,7 +943,7 @@ async function loadMembership() {
   $("#plan-options").hidden = true;
   $("#trial-note").hidden = true;
   $("#subscription-title").textContent = planName;
-  $("#provider-settings").hidden = data.plan_key !== "byo";
+  await showProviderConnection();
 
   if (data.status === "trialing" && data.trial_ends_at) {
     const trialEnd = new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric", year: "numeric" }).format(new Date(data.trial_ends_at));
@@ -3712,12 +3785,6 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !$("#weight-panel").hidden) closeWeightPanel();
 });
 
-document.querySelectorAll('input[name="provider"]').forEach((input) => input.addEventListener("change", async (event) => {
-  state.provider = event.target.value;
-  const { error } = await supabase.from("profiles").update({ ai_routing_preference: state.provider, updated_at: new Date().toISOString() }).eq("user_id", user.id);
-  toast(error ? error.message : "AI provider preference saved. Provider connections are not active yet.");
-}));
-
 $("#feedback-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const rating = Number(new FormData(event.currentTarget).get("rating"));
@@ -3848,7 +3915,7 @@ showAppView(appViews.has(requestedAppView) ? requestedAppView : new URLSearchPar
 try {
   await restoreQuickDraft();
   await loadProfile();
-  await Promise.all([loadLedger(), loadMembership(), loadFeedback(), loadWeightEntries()]);
+  await Promise.all([loadLedger(), readyMembership(), loadFeedback(), loadWeightEntries()]);
   state.savedFoodsApi = await initializeSavedFoods({
     supabase,
     invokeAuthenticated: (name, options) => name === "analyze-saved-food" ? invokeMemberAi(name, options) : invokeAuthenticated(name, options),

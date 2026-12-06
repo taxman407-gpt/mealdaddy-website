@@ -14,6 +14,11 @@ export async function resolveAiConnection({admin,userId,byokInput,hostedKey,env=
  const membership=subscriptionResult.data,license=lifetimeAccess(licenseResult.data);
  const current=membership&&['core','byo'].includes(membership.plan_key)&&['trialing','active'].includes(membership.status);
  let plan=current?membership.plan_key:license.active?license.plan:['family','beta'].includes(grantResult.data?.access_type)&&grantResult.data?.status==='active'?(grantResult.data.plan_key||'core'):null;
+ const personalRequest = byokInput && !['beta_hosted','beta_sponsor'].includes(byokInput.storage);
+ const grant = grantResult.data;
+ const additionalByok = (grant?.plan_key === 'byo' && grant.status === 'active' && ['family','beta'].includes(grant.access_type)) ||
+   (license.active && license.plan === 'byo');
+ if (!PRIVATE_BETA_DEPLOYMENT && plan === 'core' && personalRequest && additionalByok) plan = 'byo';
  const hostedEligible=plan==='core';
  if(PRIVATE_BETA_DEPLOYMENT){
   const access=await admin.rpc('beta_access_for_user',{target_user_id:userId});
@@ -50,7 +55,7 @@ export async function resolveAiConnection({admin,userId,byokInput,hostedKey,env=
  }
  const byok=Boolean(credentials),provider=credentials?.provider||'openai';
  const assertCapabilities=({webSearch=false}={})=>{if(byok&&webSearch&&provider!=='openai')throw failure('Current web search is not supported for this selected provider connection. Choose an OpenAI connection explicitly or turn off optional web search; no alternate provider was used.',422);};
- return {byok,provider,membership,plan,modelFor:model=>credentials?.model||model,monthlyLimit:value=>byok?1000000000000:value,cost:value=>byok?0:value,assertCapabilities,
+ return {byok,provider,membership,plan,modelFor:model=>credentials?.model||model,monthlyLimit:value=>byok?3_000_000:value,cost:value=>byok?0:value,assertCapabilities,
   async call(request){assertCapabilities({webSearch:Boolean(request.tools?.length)});if(byok)return callByokProvider(credentials,request,fetchImpl);return fetchImpl('https://api.openai.com/v1/responses',{method:'POST',headers:{authorization:`Bearer ${hostedKey}`,'content-type':'application/json'},body:JSON.stringify(request),signal:AbortSignal.timeout(45000)});}
  };
 }

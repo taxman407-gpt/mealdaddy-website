@@ -395,21 +395,24 @@
       </form>
     </article>
   </section>
-  <section class="settings-preview" id="provider-settings" aria-labelledby="provider-title" hidden>
-    <div><p class="eyebrow">AI preferences</p><h2 id="provider-title">Choose who processes AI requests</h2><p>Bring Your Own API members can choose which supported AI service processes their requests. Account and ledger data remain in MealDaddy's data system.</p></div>
-    <div class="provider-options" role="radiogroup" aria-label="AI provider preference">
-      <label><input type="radio" name="provider" value="best_value" checked /><span><strong>Best value</strong><small>MealDaddy selects a lower-cost approved model and discloses the choice.</small></span></label>
-      <label><input type="radio" name="provider" value="openai" /><span><strong>OpenAI</strong><small>Supported requests are processed by OpenAI.</small></span></label>
-      <label><input type="radio" name="provider" value="anthropic" /><span><strong>Anthropic</strong><small>Supported requests are processed by Anthropic.</small></span></label>
-    </div>
-    <p class="privacy-line">A more capable approved model may be used when needed for reliability or safety. Provider connections remain disabled until server credentials are approved.</p>
-  </section>
   <section class="subscription-section" id="subscription" aria-labelledby="subscription-title" hidden>
     <div class="pricing-heading">
       <p class="eyebrow">Membership</p>
       <h2 id="subscription-title">Choose your plan</h2>
       <p id="subscription-copy">Checkout is handled securely by Stripe. Meal Daddy does not store your card details.</p>
     </div>
+    <section id="provider-settings" aria-labelledby="provider-title" hidden>
+      <h3 id="provider-title">Your AI connection</h3>
+      <form class="ledger-edit-form" id="byok-settings-form">
+        <label>Provider<select id="byok-provider"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="gemini">Google Gemini</option></select></label>
+        <label>Model ID<input id="byok-model" required maxlength="120" autocomplete="off" spellcheck="false" /></label>
+        <label>API key<input id="byok-key" type="password" required minlength="12" maxlength="512" autocomplete="off" spellcheck="false" /></label>
+        <label><input id="byok-remember" type="checkbox" /> Remember my key in encrypted storage on this device</label>
+        <p>Your provider bills usage on your account. Enter a model ID your key can access. A meal estimate will show which provider processed it.</p>
+        <div><button class="button button-primary" type="submit">Use my API key</button><button class="button button-quiet" type="button" id="byok-remove">Remove key</button><button class="button button-quiet" type="button" id="byok-hosted" hidden>Use my Standard allowance</button></div>
+        <p id="byok-status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
     <div class="pricing-grid compact-pricing" id="plan-options">
       <article class="pricing-card pricing-card-featured">
         <span class="plan-label">Meal Daddy-managed AI</span>
@@ -452,7 +455,7 @@
     <div class="onboarding-panel"><div class="step-indicator"><span class="is-active"></span><span></span><span></span></div><p class="eyebrow">A few basics first</p><h1 id="onboarding-title">How do you like to eat?</h1><p>Choose the closest fit. You can adjust individual preferences anytime.</p><div class="choice-grid" id="diet-options"></div><label class="select-field">Coaching tone<select id="tone-options"><option value="supportive">Supportive</option><option value="direct">Direct</option><option value="data_focused">Data-focused</option><option value="playful">Playful</option></select></label><button class="button button-primary full-button" id="continue-onboarding" type="button" disabled>Save my starting plan</button><p class="privacy-line">These preferences are protected by row-level security and can only be accessed by your account.</p></div>
   </section>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="./app.js?v=20261206-photo-portion-5" type="module"></script>
+  <script src="./app.js?v=20261206-byok-1" type="module"></script>
   <script src="./register-sw.js?v=20260930-1"></script>
 </body>
 </html>

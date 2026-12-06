@@ -119,12 +119,14 @@ Deno.serve(async (request) => {
   if (!mfaResult.ok) return json({ error: mfaResult.error }, mfaResult.status);
   const adult = await requireAdultEligibility(admin,user.id);
   if (!adult.ok) return json({error:adult.error},adult.status);
+  let hasLifetimeByok = false;
   let { data: membership } = await admin.from("subscriptions").select("plan_key,status").eq("user_id", user.id).maybeSingle();
   if (Deno.env.get("ENABLE_LIFETIME_BILLING") === "true") {
     const { data: license, error: licenseError } = await admin.from("lifetime_licenses").select("plan_key,status,purchased_at,maintenance_paid_through").eq("user_id", user.id).maybeSingle();
     if (licenseError) return json({ error: "Lifetime access could not be verified." }, 503);
     const access = lifetimeAccess(license);
-    if (access.active) membership = { plan_key: access.plan, status: "active" };
+    hasLifetimeByok = access.active && access.plan === "byo";
+    if (access.active && !["trialing", "active"].includes(membership?.status)) membership = { plan_key: access.plan, status: "active" };
   }
   const { data: complimentaryGrant } = await admin.from("complimentary_access_grants").select("access_type,plan_key,status").eq("user_id", user.id).maybeSingle();
   const hasComplimentaryAccess = ["family", "beta"].includes(complimentaryGrant?.access_type) && complimentaryGrant.status === "active";
@@ -195,6 +197,10 @@ Deno.serve(async (request) => {
   if (sponsorInput) {
     try { sponsored = await createSponsoredBetaConnection({admin,userId:user.id,provider:sponsorInput.provider}); model = sponsored.model; }
     catch (error) { return json({error:error.message},error.status || 503); }
+  }
+  if ((byok || cloudByok) && membership?.plan_key !== "byo" && !hasLifetimeByok &&
+      !(hasComplimentaryAccess && complimentaryGrant.plan_key === "byo")) {
+    return json({error:"This account does not have active BYOK access."}, 403);
   }
   if (cloudByok) {
     if (Deno.env.get("ENABLE_BYOK_CLOUD") !== "true") return json({error:"Encrypted account key use is not enabled. No alternate provider was used."},503);

@@ -25,7 +25,7 @@ const owner = '00000000-0000-4000-8000-000000000001';
 const baseNutrients = Object.fromEntries(contract.nutrientFields.map((field) => [field, 0]));
 function component(name, calories, extras = {}) { return { ...baseNutrients, name, calories, evidence_type: 'description_estimate', confidence: 'medium', inflammation_score: 3, inflammation_impact: 'neutral', inflammation_note: 'Test estimate.', ...extras }; }
 function answer(components) { return { ...baseNutrients, components, entry_description: 'Synthetic meal', photo_quality: { suitable: true, reason: '' }, photo_description: '', description_reconciliation_note: '', label_detected: false, label_food: {}, inflammation_score: 3, inflammation_summary: 'Test estimate.', confidence: 'medium', note: 'Synthetic fixture.' }; }
-async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind = 'meal', status = 'pending_estimate', response = answer([component('1 oz vinaigrette', 45)]), providerOutput, providerTruncated = false, stale = false, mfa = true, adult = true, ownRow = true, body = {}, authorization = true, plan = "core", membershipStatus = 'active', enableByok = false, hostedConfigured = true, cloudEnabled = false, cloudRecord = null, masterSecret = "", sponsorEnabled=false, sponsorAllowed=true, monthlyUsed = 0, dailyCalls = 0, inProgress = false, aiEnabled = true } = {}) {
+async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind = 'meal', status = 'pending_estimate', response = answer([component('1 oz vinaigrette', 45)]), providerOutput, providerTruncated = false, stale = false, mfa = true, adult = true, ownRow = true, body = {}, authorization = true, plan = "core", membershipStatus = 'active', grant = null, enableByok = false, hostedConfigured = true, cloudEnabled = false, cloudRecord = null, masterSecret = "", sponsorEnabled=false, sponsorAllowed=true, monthlyUsed = 0, dailyCalls = 0, inProgress = false, aiEnabled = true } = {}) {
   let handler;
   let providerCalls = 0, photoDownloads = 0, writes = 0, settlements = 0;
   let submitted;
@@ -46,7 +46,7 @@ async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind 
       async maybeSingle() {
         if (table === 'byok_cloud_credentials') return {data:cloudRecord,error:null};
         if (table === 'subscriptions') return { data: { plan_key: plan, status: membershipStatus }, error: null };
-        if (table === 'complimentary_access_grants') return { data: null, error: null };
+        if (table === 'complimentary_access_grants') return { data: grant, error: null };
         if (table !== 'ledger_entries') throw new Error('Unexpected table: ' + table);
         if (!filters.every(([key, value]) => same(row[key], value))) return { data: null, error: null };
         if (patch) { Object.assign(row, structuredClone(patch)); writes += 1; return { data: { id: row.id }, error: null }; }
@@ -322,3 +322,14 @@ for (const [membershipStatus, allowance, dailyLimit] of [['active', 3_000_000, 5
   assert.equal(r.settlements, 0);
 }
 console.log('Estimator allowance contract: personal OpenAI/Claude/Gemini and sponsor routes fit RPC limits, settle at zero hosted cost, preserve hosted/trial caps and daily/concurrency/pause gates, and explicitly report the residual shared-cap edge.');
+
+for (const grant of [null, {plan_key:'byo',status:'revoked',access_type:'beta'}]) {
+  const result = await exercise({plan:'core', grant, enableByok:true, body:{byok:personalConnection}});
+  assert.equal(result.status,403); assert.equal(result.providerCalls,0);
+}
+const dualGrant = {plan_key:'byo',status:'active',access_type:'beta'};
+for (const [body,expected] of [[{},'hosted_allowance'],[{byok:personalConnection},'user_provider_account']]) {
+  const result = await exercise({plan:'core',grant:dualGrant,enableByok:true,body});
+  assert.equal(result.status,200); assert.equal(result.row.nutrition_estimate.ai_billing,expected);
+}
+console.log('An active BYOK grant can explicitly select personal billing alongside Standard.');
