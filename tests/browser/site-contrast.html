@@ -1,0 +1,77 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>MealDaddy color contrast regression</title>
+<iframe title="Rendered screen"></iframe>
+<script type="module">
+const frame = document.querySelector("iframe");
+const failures = [];
+let checks = 0;
+
+function rgb(color) {
+  return color.match(/[\d.]+/g).map(Number);
+}
+
+function over(foreground, background) {
+  const alpha = foreground[3] ?? 1;
+  return foreground.slice(0, 3).map((channel, i) => channel * alpha + background[i] * (1 - alpha));
+}
+
+function luminance(color) {
+  const linear = color.map(channel => {
+    const value = channel / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+}
+
+function check(doc, selector, context) {
+  const nodes = doc.querySelectorAll(selector);
+  if (!nodes.length) throw Error("Missing control: " + selector);
+  for (const node of nodes) {
+    const ancestors = [];
+    for (let parent = node; parent; parent = parent.parentElement) ancestors.unshift(parent);
+    const style = el => doc.defaultView.getComputedStyle(el);
+    let background = [255, 255, 255];
+    for (const parent of ancestors) background = over(rgb(style(parent).backgroundColor), background);
+    const foreground = rgb(style(node).color);
+    const [dark, light] = [luminance(over(foreground, background)), luminance(background)].sort((a, b) => a - b);
+    const ratio = (light + 0.05) / (dark + 0.05);
+    checks++;
+    if (ratio < 4.5) failures.push(context + " " + selector + " " + ratio.toFixed(2) + ":1");
+  }
+}
+
+const screens = [
+  ["/terms.html", [".site-header .brand", ".legal-copy .eyebrow"]],
+  ["/app/auth.html", [".auth-card .eyebrow", "#auth-form label"]],
+  ["/app/account.html", [".account-heading .eyebrow", ".account-detail-list dt"]],
+  ["/app/app.html", [".ledger-edit-form legend", ".ledger-edit-form p", ".ledger-edit-form label",
+    ".ledger-edit-form select", ".ledger-edit-form button", "#leftover-adjustment-title", "#weight-title",
+    "#metric-breakdown-title", "#provider-title", "#coach-action-title", "#coach-action-prompt",
+    ".recipe-search-option strong", "#goal-summary", "#rating-title", "#report-range",
+    "#saved-foods-status", ".pricing-card-coming-soon .pricing-price span", "#sign-out"]]
+];
+
+async function run() {
+  for (const width of [390, 1280]) {
+    frame.width = width;
+    for (const [url, selectors] of screens) {
+      await new Promise(resolve => { frame.onload = resolve; frame.src = url; });
+      const doc = frame.contentDocument;
+      doc.body.classList.remove("auth-loading");
+      if (url === "/app/app.html") {
+        doc.body.dataset.appView = "entries";
+        doc.querySelector("#ledger-list").innerHTML =
+          '<li class="ledger-item"><form class="ledger-edit-form" data-photo-review="fixture">' +
+          '<p>Confirm suspected photo items</p><fieldset><legend>Possibly pizza crust</legend>' +
+          '<p>Review the amount eaten.</p><label>Include this item?<select><option>Add</option></select></label>' +
+          '</fieldset><button class="button button-primary">Add Corrected Entry</button></form></li>';
+      }
+      for (const selector of selectors) check(doc, selector, width + "px " + url);
+    }
+  }
+}
+
+try { await run(); } catch (error) { failures.push(String(error)); }
+await fetch("/result", { method: "POST", body: JSON.stringify({ checks, failures }) });
+</script>

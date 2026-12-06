@@ -40,6 +40,7 @@ jobs:
       - name: Run every repository regression check
         run: |
           npm test
+          node scripts/test-browser-contrast.mjs
           git diff --exit-code -- pnpm-lock.yaml
           git diff --check
       - name: Exercise Wrangler's automatic build without publishing
