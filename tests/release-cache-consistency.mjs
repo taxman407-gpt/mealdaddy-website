@@ -7,18 +7,18 @@ const shellMatch = serviceWorker.match(/const SHELL = (\[[^;]+\]);/);
 assert.ok(shellMatch, "The service-worker shell manifest must be readable.");
 const shell = JSON.parse(shellMatch[1]);
 
-assert.match(serviceWorker, /mealdaddy-shell-release-20261206-3/);
+assert.match(serviceWorker, /mealdaddy-shell-release-20261206-4/);
 assert.match(read("worker.js"), /const release = "20261204-product-1"/);
 
 for (const page of ["app/index.html", "app/auth.html", "app/app.html", "app/account.html", "app/setup.html"]) {
   const html = read(page);
   const stylesheet = html.match(/href="(\.\/styles\.css\?v=[^"]+)"/)?.[1];
-  assert.equal(stylesheet, "./styles.css?v=20261206-contrast-1", `${page} must use the current base stylesheet.`);
+  assert.equal(stylesheet, "./styles.css?v=20261206-contrast-2", `${page} must use the current base stylesheet.`);
 }
 
 for (const [page, expectedScript] of [
   ["app/auth.html", "./auth.js?v=20261204-release-1"],
-  ["app/app.html", "./app.js?v=20261206-menu-2"],
+  ["app/app.html", "./app.js?v=20261206-contrast-2"],
   ["app/account.html", "./account.js?v=20261008-1"],
   ["app/setup.html", "./setup.js?v=20261004-8"]
 ]) {
@@ -28,7 +28,7 @@ for (const [page, expectedScript] of [
 }
 
 for (const asset of [
-  "./styles.css?v=20261206-contrast-1",
+  "./styles.css?v=20261206-contrast-2",
   "./saved-foods.js?v=20261204-release-1",
   "./restaurant-plan.js?v=20261206-menu-1",
   "./private-image.js?v=20261004-1",

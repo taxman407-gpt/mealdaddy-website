@@ -73,10 +73,6 @@ document.querySelectorAll("[data-more-target]").forEach((control) => {
   });
 });
 
-// Opening MealDaddy favors fast logging unless a trusted in-app return view was supplied.
-const requestedAppView = new URLSearchParams(location.search).get("view");
-showAppView(appViews.has(requestedAppView) ? requestedAppView : new URLSearchParams(location.search).has("plan") || new URLSearchParams(location.search).has("checkout") ? "enrollment" : "log", { focus: false });
-
 document.querySelectorAll("[data-account-link]").forEach((link) => {
   link.addEventListener("click", () => {
     const currentView = appViews.has(document.body.dataset.appView) ? document.body.dataset.appView : "log";
@@ -3700,6 +3696,10 @@ async function restoreQuickDraft() {
   restoringDraft = false;
   toast(state.photo ? "Your unfinished draft and photo were restored. Nothing was submitted." : "Your unfinished draft was restored. Nothing was submitted.");
 }
+
+// Opening MealDaddy favors fast logging unless a trusted in-app return view was supplied.
+const requestedAppView = new URLSearchParams(location.search).get("view");
+showAppView(appViews.has(requestedAppView) ? requestedAppView : new URLSearchParams(location.search).has("plan") || new URLSearchParams(location.search).has("checkout") ? "enrollment" : "log", { focus: false });
 
 try {
   await restoreQuickDraft();

@@ -1111,6 +1111,7 @@ body label:has(> input:is([type="file"], [type="radio"]):focus-visible) {
 }
 
 @media print {
+  .v1-live :is(.v1-top-tabs, .v1-subview-back, .v1-feedback-link) { display: none; }
   .v1-live .dashboard, .v1-live #reports {
     --v1-text: #18302a;
     --v1-muted: #40554a;
