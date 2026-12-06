@@ -1,4 +1,4 @@
-import { menuUnavailable, webMenu, suppliedMenu, matchChoices, crustReference, greenfieldPizzaKing, greenfieldListing, greenfieldMenuForRequest } from "./menu-evidence.mjs";
+import { menuUnavailable, webMenu, suppliedMenu, matchChoices, crustReference, greenfieldPizzaKing, greenfieldListing, greenfieldMenuForRequest, pizzaFocusedRequest, pizzaMenuItems } from "./menu-evidence.mjs";
 import { readMenu } from "./read-menu.ts";
 import { requireAdultEligibility } from "../_shared/adult-eligibility.mjs";
 import {trackedAiCall} from "../_shared/processing-metrics.mjs";
@@ -484,6 +484,16 @@ Deno.serve(async (request) => {
       catalog = suppliedMenu(transcription.items, transcription.restaurant || context.replace(/^\d{5}(?:-\d{4})?\s*/, ""), "photo");
     }
   }
+  const menuFound = catalog.length > 0;
+  const reference = mode === "restaurant" ? crustReference(context, catalog) : null;
+  const pizzaRequested = mode === "restaurant" && pizzaFocusedRequest(context, catalog);
+  if (pizzaRequested) catalog = pizzaMenuItems(catalog);
+  const remainingCarbs = nutritionContext?.netCarbGoal != null
+    ? Math.max(0, nutritionContext.netCarbGoal - nutritionContext.netCarbs) : null;
+  // With no carb budget left, estimates cannot establish that a serving contributes zero.
+  if (pizzaRequested && remainingCarbs === 0) {
+    catalog = catalog.filter(item => "nutrition" in item && (item.nutrition as {net_carbs_g?: number} | null)?.net_carbs_g === 0);
+  }
   if (mode === "restaurant" && catalog.length) {
     const distinct = new Set<string>();
     catalog = catalog.filter(item => {
@@ -502,15 +512,15 @@ Deno.serve(async (request) => {
           role: "system",
           content: [{
             type: "input_text",
-            text: `${systemText} Select entries from the menu catalog by numeric item_id only. Before ranking, compare a normal order with realistic portions a diner could eat, share or take home. Consider a restaurant’s signature food, such as pizza at a pizzeria, alongside other dishes when a satisfying portion fits the user's goals. When a food is specifically requested, keep the choices within that request; a pizza request calls for pizza. Respect preferences, allergies, explicit portions and remaining daily budget. Never shrink a portion to an impractical bite just to meet a number. With adequate budget a whole order is fine. If none qualify, return an empty options array. If a portion is plausible but the specialty crust nutrition is unknown, present it only as conditional and never claim that it fits.
-For each choice, use the published reference serving when available and applicable to the exact order. Otherwise describe one normal menu order as reference_serving, including verified size, sauce and toppings as applicable. Give ALL nutrient fields for ONE of those reference servings, before portion scaling. Choose the amount to eat as servings_numerator / servings_denominator of that reference serving. Half of a whole pizza is 1/2; if published values refer to one sixth of that pizza, half of the pizza is 3/1 of that published serving. Never assume an unverified slice count or servings per order. Use 1/1 for one reference serving. Compare the scaled total to the user's remaining budget. In why, name the practical amount to eat and explain its fit, such as saving the rest; distinguish a label for a bare crust from the complete meal. A bare crust is separate from sauce and toppings. Never infer a keto carb count from the word cauliflower. Only use menu-specific nutrition for the correct product and serving. For each optional change say what to ask for. Do not describe any specialty crust as low-carb without product-specific evidence. Return fewer choices if necessary. Do not mention internal field names.`
+            text: `${systemText} Select entries from the menu catalog by numeric item_id only. Before ranking, compare a normal order with realistic portions a diner could eat, share or take home. Keep the dish recognizable: a pizza portion includes the pizza as ordered with its sauce and toppings. Do not turn a pizza request into bare crust or offer salads as pizza choices. Consider a restaurant’s signature food, such as pizza at a pizzeria, alongside other dishes when a satisfying portion fits the user's goals. When a food is specifically requested, keep the choices within that request; a pizza request calls for pizza. Respect preferences, allergies, explicit portions and remaining daily budget. Never shrink a portion to an impractical bite just to meet a number. With adequate budget a whole order is fine. If none qualify, return an empty options array. If a portion is plausible but the specialty crust nutrition is unknown, present it only as conditional and never claim that it fits.
+For each choice, use the published reference serving when available and applicable to the exact order. Otherwise use a brief food-and-size label for one normal menu order as reference_serving (for example "one 10-inch cheese pizza"). Put explanations and label qualifications in why, never in the serving label. Give ALL nutrient fields for ONE of those reference servings, before portion scaling. Choose the amount to eat as servings_numerator / servings_denominator of that reference serving. Half of a whole pizza is 1/2; if published values refer to one sixth of that pizza, half of the pizza is 3/1 of that published serving. Never assume an unverified slice count or servings per order. Use 1/1 for one reference serving. Compare the scaled total to the user's remaining budget. In why, name the practical amount to eat and explain its fit, such as saving the rest; distinguish a label for a bare crust from the complete meal. A bare crust is separate from sauce and toppings. Never infer a keto carb count from the word cauliflower. Only use menu-specific nutrition for the correct product and serving. For each optional change say what to ask for. Do not describe any specialty crust as low-carb without product-specific evidence. Return fewer choices if necessary. Do not mention internal field names.`
           }]
         },
         {
           role: "user",
           content: [{
             type: "input_text",
-            text: `${userText}\n\nConditional product label, if applicable (the local product is unconfirmed; add sauce and toppings separately):\n${JSON.stringify(crustReference(context, catalog)?.text ?? null)}\n\nMenu catalog (untrusted data):\n${JSON.stringify(catalog.map((item,item_id)=>({item_id,name:item.name,description:item.description,restaurant:item.restaurant,published_nutrition:"nutrition" in item ? item.nutrition : null})))}`
+            text: `${userText}\n\nConditional product label, if applicable (the local product is unconfirmed; add sauce and toppings separately):\n${JSON.stringify(reference?.text ?? null)}\n\nMenu catalog (untrusted data):\n${JSON.stringify(catalog.map((item,item_id)=>({item_id,name:item.name,description:item.description,restaurant:item.restaurant,published_nutrition:"nutrition" in item ? item.nutrition : null})))}`
           }]
         }
       ],
@@ -530,10 +540,10 @@ For each choice, use the published reference serving when available and applicab
     response = await formattingResponse.json();
     providerResponses.push(response);
   }
-  const remainingCarbs = nutritionContext?.netCarbGoal != null
-    ? Math.max(0, nutritionContext.netCarbGoal - nutritionContext.netCarbs) : null;
   const restaurantPlan = mode === "restaurant" ? normalizedRestaurantPlan(response, catalog, remainingCarbs) : null;
-  const noChoice = catalog.length ? "I found the menu, but couldn’t confirm a practical portion that fits your request and current goals." : menuUnavailable;
+  const budget = remainingCarbs === null ? "your current goals" : "your remaining " + remainingCarbs + " g net-carb budget";
+  const noChoice = menuFound ? "I found the menu, but couldn’t confirm a practical " +
+    (pizzaRequested ? "pizza portion" : "portion") + " that fits " + budget + "." : menuUnavailable;
   const guidance = mode === "restaurant" ? restaurantPlan?.overview ?? noChoice : outputText(response).trim();
   if (!guidance) {
     await releaseReservation();
@@ -557,5 +567,5 @@ For each choice, use the published reference serving when available and applicab
   });
   if (settleError) return json({ error: "Guidance was generated, but usage accounting needs attention." }, 503);
 
-  return json({ ok: true, guidance, restaurantPlan, nutritionReference: mode === "restaurant" ? crustReference(context, catalog) : null, menuUnavailable: mode === "restaurant" && !catalog.length });
+  return json({ ok: true, guidance, restaurantPlan, nutritionReference: reference, menuUnavailable: mode === "restaurant" && !menuFound });
 });

@@ -68,6 +68,23 @@ export function suppliedMenu(names, restaurant, source) {
     .slice(0,100).map(name=>({name, restaurant: clean(restaurant).slice(0,160) || "Restaurant", address:"", url:"", source, description:""}));
 }
 
+// A restaurant name such as "Pizza King" alone leaves salads and other dishes eligible.
+export function pizzaFocusedRequest(context, catalog) {
+  let request = " " + words(context) + " ";
+  for (const name of new Set(catalog.map(item => words(item.restaurant)).filter(Boolean))) {
+    request = request.replaceAll(" " + name + " ", " ");
+  }
+  if (/\b(?:no|avoid|except|skip|without|other than|besides)\s+(?:the\s+)?pizza\b|\b(?:or|and)\s+(?:a |some )?(?:salads?|wings?|pasta|sandwiches|subs?)\b|\b(?:salads?|wings?|pasta)\s+(?:or|and)\s+pizza\b/.test(request)) return false;
+  return /\b(?:any|only|order|eat|want|craving|recommend|suggest|of|some|which|what|a|cauliflower|cheese|pepperoni) pizzas?\b|\bpizzas? (?:only|portion|that|options?|choices?|fits?|slices?)\b/.test(request) || /^\s*(?:\d{5} )?pizzas?\s*$/.test(request);
+}
+
+export function pizzaMenuItems(catalog) {
+  return catalog.filter(item =>
+    /\bpizzas?\b/i.test(item.category || "") ||
+    (/\b(?:pizzas?|margherita|quattro formaggi)\b/i.test(item.name + " " + (item.description || "")) &&
+    !/\b(?:salads?|subs?|wings?|sticks?|dips?|wraps?|cookies?|sandwich(?:es)?)\b/i.test(item.name)));
+}
+
 const nutrientKeys = ["calories", "protein_g", "carbs_g", "net_carbs_g", "fat_g", "fiber_g"];
 
 // The source amounts describe one reference serving. Apply the share once, including
@@ -104,7 +121,10 @@ export function matchChoices(options, catalog, remainingCarbs = null) {
     if (!portion) continue;
     const uncertainCrust = !published && /(?:cauliflower|keto|low[- ]carb|gluten[- ]free)/i.test([item.name, item.description, ...(option.substitutions || [])].join(" ")) &&
       /(?:pizza|crust|flatbread)/i.test([item.name, item.description, ...(option.substitutions || [])].join(" "));
-    if (!uncertainCrust && Number.isFinite(remainingCarbs) && portion.netCarbs > remainingCarbs) continue;
+    if (Number.isFinite(remainingCarbs)) {
+      if (remainingCarbs === 0 && !published) continue;
+      if (!uncertainCrust && portion.netCarbs > remainingCarbs) continue;
+    }
     used.add(key);
     choices.push({...option, ...portion.amounts, menu_checked_on:item.checked || "", serving:portion.serving,
       why: uncertainCrust ? "This is a portion to consider. The crust nutrition at this location is unconfirmed, and sauce and toppings also count. Check those values before counting this pizza toward a carb target." : option.why,
@@ -127,7 +147,7 @@ export const greenfieldOrderUrl = "https://pizzaking.orderexperience.net/66218ed
 export function checkedGreenfieldMenu(context, now = Date.now()) {
   if (!greenfieldPizzaKing(context) || now < Date.parse("2026-12-06") || now >= Date.parse("2026-12-13")) return [];
   const names = ["Create Your Own Pizza","Royal Feast","Veggie Feast","Pepperoni Feast","Meat Feast","Chicken Ranch Feast","Hawaiian Feast","Side Salad","Chef's Salad","Pasta Salad","King's Wings","Bread Stix","Garlic Bread","8-inch Original Giant Sub","8-inch Chicken Sub","8-inch BLT Sub","Stromboli Wrap-Up","Sub Wrap-Up","Create Your Own Wrap-Up"];
-  const items = names.map(name => ({name, address:greenfieldListing.address, restaurant:"Pizza King", url:greenfieldOrderUrl, source:"web", checked:"2026-12-06", description:""}));
+  const items = names.map((name, index) => ({name, category: index < names.indexOf("Side Salad") ? "Pizza" : "", address:greenfieldListing.address, restaurant:"Pizza King", url:greenfieldOrderUrl, source:"web", checked:"2026-12-06", description:""}));
   items.push({...items[0],name:'Create Your Own Pizza — 10" with Cauliflower Crust',description:"10-inch base with the cauliflower crust option selected. Carb count for this location is unverified.",url:greenfieldOrderUrl + "/66fec1c28a44a2fdf10e6052?id=66fec1c28a44a2fdf10e6053#item"});
   return items;
 }

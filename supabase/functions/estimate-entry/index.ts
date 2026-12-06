@@ -434,6 +434,7 @@ Deno.serve(async (request) => {
     applyConsumedPortion(estimate, portion);
     applyComponentTotals(estimate);
   }
+  if (entry.kind === "meal" && entry.nutrition_estimate?.after_photo_path) estimate.after_photo_path = entry.nutrition_estimate.after_photo_path;
   if (retainedPhotoPath) { estimate.photo_path = retainedPhotoPath; estimate.photo_paths = retainedPhotoPaths; }
   for (const field of ["favorite_origin", "input_authority", "edit_revision", "photo_decisions", "restaurant", "restaurant_address", "restaurant_order", "substitutions", "source_url", "source_checked_on"]) {
     if (entry.nutrition_estimate?.[field] !== undefined) estimate[field] = entry.nutrition_estimate[field];

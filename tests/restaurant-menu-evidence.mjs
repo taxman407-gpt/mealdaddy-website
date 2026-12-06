@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {webMenu, suppliedMenu, matchChoices, checkedGreenfieldMenu, greenfieldMenuForRequest, crustReference} from "../supabase/functions/coach-action/menu-evidence.mjs";
+import {webMenu, suppliedMenu, matchChoices, checkedGreenfieldMenu, greenfieldMenuForRequest, pizzaFocusedRequest, pizzaMenuItems, crustReference} from "../supabase/functions/coach-action/menu-evidence.mjs";
 import {mealPhotoControls} from "../app/meal-photos.js";
 
 const branch = {name:"Pizza King",address:"237 W Main St, Greenfield, IN 46140",url:"https://example.com/greenfield/menu"};
@@ -68,3 +68,11 @@ assert.equal(modified.evidence_type, "restaurant_estimate");
 const [uncertain] = matchChoices([{...half, item_id: crust}], gf, 25);
 assert.equal(uncertain.carbs_unverified, true);
 assert.match(uncertain.why, /unconfirmed/);
+
+assert.equal(pizzaFocusedRequest("46140 Pizza King", gf), false);
+assert.equal(pizzaFocusedRequest("46140 Pizza King. Is there any pizza, or a portion of a pizza, that fits my preferences?", gf), true);
+assert.equal(pizzaFocusedRequest("46140 Pizza King. Any pizza or a salad that fits?", gf), false);
+const pizzas = pizzaMenuItems(gf);
+assert.ok(pizzas.some(i=>i.name==="Royal Feast") && pizzas.some(i=>i.name.includes("Cauliflower Crust")));
+assert.ok(!pizzas.some(i=>i.name.includes("Salad")));
+assert.deepEqual(matchChoices([{...half,item_id:crust}],gf,0),[]);
