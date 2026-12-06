@@ -382,6 +382,13 @@ Deno.serve(async (request) => {
   }
   if (!openAiResponse.ok) {
     await releaseReservation();
+    if (byok && openAiResponse.status === 401) {
+      const providerName = byok.provider === "anthropic" ? "Anthropic" : byok.provider === "gemini" ? "Google Gemini" : "OpenAI";
+      return json({
+        error: `${providerName} could not authenticate your API key (401). In Pick a Plan → Your AI connection, enter the full active key from your provider account. Then retry this saved entry.`,
+        code: "BYOK_AUTHENTICATION_FAILED"
+      }, 422);
+    }
     if (byok) return json({ error: "The selected provider rejected this request. Check its API key, model, permissions and quota. No alternate provider was used.", code: "BYOK_PROVIDER_REJECTED" }, openAiResponse.status >= 500 ? 503 : 422);
     return json({ error: "Nutrition estimation failed.", requestId: openAiResponse.headers.get("x-request-id") }, 502);
   }

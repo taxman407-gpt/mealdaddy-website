@@ -25,7 +25,7 @@ const owner = '00000000-0000-4000-8000-000000000001';
 const baseNutrients = Object.fromEntries(contract.nutrientFields.map((field) => [field, 0]));
 function component(name, calories, extras = {}) { return { ...baseNutrients, name, calories, evidence_type: 'description_estimate', confidence: 'medium', inflammation_score: 3, inflammation_impact: 'neutral', inflammation_note: 'Test estimate.', ...extras }; }
 function answer(components) { return { ...baseNutrients, components, entry_description: 'Synthetic meal', photo_quality: { suitable: true, reason: '' }, photo_description: '', description_reconciliation_note: '', label_detected: false, label_food: {}, inflammation_score: 3, inflammation_summary: 'Test estimate.', confidence: 'medium', note: 'Synthetic fixture.' }; }
-async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind = 'meal', status = 'pending_estimate', response = answer([component('1 oz vinaigrette', 45)]), providerOutput, providerTruncated = false, stale = false, mfa = true, adult = true, ownRow = true, body = {}, authorization = true, plan = "core", membershipStatus = 'active', grant = null, enableByok = false, liveDeviceByok, hostedConfigured = true, cloudEnabled = false, cloudRecord = null, masterSecret = "", sponsorEnabled=false, sponsorAllowed=true, monthlyUsed = 0, dailyCalls = 0, inProgress = false, aiEnabled = true } = {}) {
+async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind = 'meal', status = 'pending_estimate', response = answer([component('1 oz vinaigrette', 45)]), providerOutput, providerTruncated = false, providerStatus = 200, stale = false, mfa = true, adult = true, ownRow = true, body = {}, authorization = true, plan = "core", membershipStatus = 'active', grant = null, enableByok = false, liveDeviceByok, hostedConfigured = true, cloudEnabled = false, cloudRecord = null, masterSecret = "", sponsorEnabled=false, sponsorAllowed=true, monthlyUsed = 0, dailyCalls = 0, inProgress = false, aiEnabled = true } = {}) {
   let handler;
   let providerCalls = 0, photoDownloads = 0, writes = 0, settlements = 0;
   let submitted;
@@ -85,6 +85,7 @@ async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind 
       assert.ok(['https://api.openai.com/v1/responses','https://api.anthropic.com/v1/messages','https://generativelanguage.googleapis.com/v1beta/models/explicit-sponsored-gemini-model:generateContent'].includes(url));
       providerCalls += 1;
       submitted = JSON.parse(options.body);
+      if (providerStatus !== 200) return Response.json({error:"private provider diagnostics"}, {status:providerStatus});
       if (stale) { row.description = 'A newer saved edit'; row.nutrition_estimate = { input_authority: 'edited_text', edit_revision: 'new-revision' }; }
       const text = providerOutput ?? JSON.stringify(response);
       if(url.includes("anthropic")) return Response.json({content:[{type:"text",text}],stop_reason:providerTruncated?'max_tokens':'end_turn',usage:{input_tokens:100,output_tokens:100}});
@@ -354,3 +355,12 @@ const onlyLive = name => name === 'ENABLE_LIVE_BYOK' ? 'true' : undefined;
 assert.equal(byokRequestsEnabled(onlyLive,{privateBeta:true}),false);
 assert.equal(byokRequestsEnabled(onlyLive,{privateBeta:false,storage:'cloud'}),false);
 console.log('Live device keys use the production switch, preserve membership and cloud/beta gates, and settle at zero Standard usage.');
+
+r = await exercise({...liveDeviceOptions, body:{byok:anthropicDevice}, providerStatus:401});
+assert.equal(r.status,422);
+assert.equal(r.payload.code,'BYOK_AUTHENTICATION_FAILED');
+assert.match(r.payload.error,/Anthropic could not authenticate your API key/);
+assert.ok(!r.payload.error.includes('private provider diagnostics'));
+assert.equal(r.providerCalls,1);
+assert.equal(r.writes,0);
+assert.equal(r.settlements,0);
