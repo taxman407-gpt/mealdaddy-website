@@ -19,7 +19,8 @@ export function mealPhotoControls(estimate) {
   return `<fieldset data-meal-photos><legend>Meal photos (optional)</legend>
     <p>${count} saved · up to ${maxMealPhotos} photos per meal. Different angles show the same meal, not extra servings.</p>
     <div data-saved-photo-links></div>
-    <label>Add photos<input name="meal_photos" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple /></label>
+    <label>Take a photo<input name="meal_photos" type="file" accept="image/*" capture="environment" /></label>
+    <label>Choose photos from device<input name="meal_photos" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple /></label>
     <ul data-pending-photos></ul>
     <label><input type="checkbox" name="analyze_photos" /> Analyze meal photos when saving</label>
     <small>Leave unchecked to keep saved nutrition when only attaching photos. Your description and substitutions take priority. Use the separate leftover option for food remaining.</small>

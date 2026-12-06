@@ -1,0 +1,125 @@
+// Menu choices are keyed to items read from a location's menu or supplied by the diner.
+export const menuUnavailable = "I couldn’t verify menu items for this location. Take a photo of the menu, choose a menu photo, or paste item names to get suggestions.";
+
+function clean(value) {
+  return String(value ?? "").replace(/&#(x[0-9a-f]+|\d+);/gi, (_, code) => {
+    const n = code[0].toLowerCase() === "x" ? parseInt(code.slice(1), 16) : Number(code);
+    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : " ";
+  }).replace(/&(amp|quot|apos|nbsp|lt|gt|rsquo);/gi, (_, name) =>
+    ({amp:"&", quot:'"', apos:"'", nbsp:" ", lt:"<", gt:">", rsquo:"’"})[name.toLowerCase()]
+  ).replace(/\s+/g, " ").trim();
+}
+
+function words(value) {
+  return clean(value).toLowerCase().normalize("NFKD").replace(/[’']/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+function addressWords(value) {
+  const short = { west:"w", east:"e", south:"s", north:"n", street:"st", road:"rd", avenue:"ave", boulevard:"blvd", drive:"dr", lane:"ln", highway:"hwy", suite:"ste" };
+  return words(value).replace(/ (?:usa|united states(?: of america)?)$/, "").split(" ").map(word => short[word] || word).join(" ");
+}
+
+function plain(html) {
+  return clean(html.replace(/<[^>]+>/g, " "));
+}
+
+export function webMenu(html, branch, context) {
+  const name = clean(branch.name), address = clean(branch.address);
+  if (!name || !/^\d+\s+\S+/.test(address) || address.length > 240) return [];
+  const zip = context.match(/^(\d{5})(?:-\d{4})?\b/);
+  if (zip && !new RegExp("\\b" + zip[1] + "\\b").test(address)) return [];
+  const shortRequest = zip && context.slice(zip[0].length).trim();
+  if (shortRequest && /^[\p{L}\p{N} '&.-]{2,55}$/u.test(shortRequest) &&
+      !/\b(near|nearby|find|restaurants|food|dinner|lunch|breakfast|options?|around|want|at|low|carb|where|healthy|pizza places)\b/i.test(shortRequest) &&
+      !(" " + words(name) + " ").includes(" " + words(shortRequest) + " ") && !words(shortRequest).startsWith(words(name) + " ")) return [];
+
+  const visible = html.replace(/<(script|style|nav|footer)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ");
+  const identity = [...visible.matchAll(/<(title|h1)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map(m => words(plain(m[2])));
+  const addressText = " " + addressWords(plain(visible)) + " ";
+  const locationZips = new Set([...plain(visible).matchAll(/\b[A-Z]{2}[,\s]+(\d{5})(?:-\d{4})?\b/g)].map(m=>m[1]));
+  const fullAddress = addressWords(address);
+  if (locationZips.size > 1 || !identity.some(s => (" "+s+" ").includes(" "+words(name)+" ")) ||
+      fullAddress.split(" ").length < 4 || !addressText.includes(" "+fullAddress+" ")) return [];
+
+  const items = new Map();
+  function add(title, description = "", nutrition = null) {
+    const item = clean(title);
+    if (item.length < 2 || item.length > 160 || items.size >= 200) return;
+    items.set(words(item), {name: item, description: clean(description).slice(0,300), restaurant: name, address, url: branch.url, source: "web", nutrition:structuredNutrition(nutrition)});
+  }
+  function walk(node, depth = 0) {
+    if (!node || typeof node !== "object" || depth > 24) return;
+    if ([node["@type"]].flat().includes("MenuItem") && typeof node.name === "string") add(node.name, node.description, node.nutrition);
+    else for (const child of Object.values(node)) walk(child, depth + 1);
+  }
+  for (const match of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    try { walk(JSON.parse(match[1])); } catch { /* Other markup can still supply named menu items. */ }
+  }
+  for (const match of visible.matchAll(/<([\w-]+)\b[^>]*\bclass=["'][^"']*\b(?:menu-item-name|menu-item-title|item-title|menuItemName)\b[^"']*["'][^>]*>([\s\S]*?)<\/\1>/gi)) {
+    const title = plain(match[2]);
+    if (!items.has(words(title))) add(title);
+  }
+  return [...items.values()];
+}
+
+export function suppliedMenu(names, restaurant, source) {
+  if (!Array.isArray(names)) return [];
+  return [...new Set(names.filter(n=>typeof n === "string").map(clean).filter(n=>n.length >= 2 && n.length <= 160))]
+    .slice(0,100).map(name=>({name, restaurant: clean(restaurant).slice(0,160) || "Restaurant", address:"", url:"", source, description:""}));
+}
+
+export function matchChoices(options, catalog) {
+  const used = new Set(), choices = [];
+  for (const option of Array.isArray(options) ? options : []) {
+    if (!Number.isInteger(option?.item_id)) continue;
+    const item = catalog[option.item_id];
+    if (!item) continue;
+    const key = [item.restaurant, item.address, item.name].map(words).join("|");
+    if (used.has(key)) continue;
+    used.add(key);
+    const published = item.nutrition && !option.substitutions?.length;
+    const uncertainCrust = !published && /(?:cauliflower|keto|low[- ]carb|gluten[- ]free)/i.test([item.name, item.description, ...(option.substitutions || [])].join(" ")) &&
+      /(?:pizza|crust|flatbread)/i.test([item.name, item.description, ...(option.substitutions || [])].join(" "));
+    choices.push({...option, ...(published ? item.nutrition : {}), menu_checked_on:item.checked || "", serving:published ? item.nutrition.serving : String(option.portion || "one order"),
+      carbs_unverified:uncertainCrust, title:item.name, order:item.name, restaurant_name:item.restaurant, address:item.address,
+      source_url:item.url, menu_source:item.source, evidence_type:published ? "restaurant_published" : "restaurant_estimate"});
+    if (choices.length === 3) break;
+  }
+  return choices;
+}
+
+// Re-read the branch listing on each request. Stored links are starting points, never stored menus.
+export function greenfieldPizzaKing(context) {
+  return /\bpizza\s+king\b/i.test(context) && /\b(?:46140|greenfield)\b/i.test(context);
+}
+export const greenfieldListing = {name:"Pizza King", address:"237 W Main St, Greenfield, IN 46140", url:"https://www.allmenus.com/in/greenfield/730012-pizza-king/menu/"};
+
+// Greenfield's ordering menu renders in JavaScript. These names and the 10-inch modifier
+// were read from the merchant checkout. Expire this fallback rather than treating it as a live lookup.
+export const greenfieldOrderUrl = "https://pizzaking.orderexperience.net/66218edfc9643bc766086809/menu";
+export function checkedGreenfieldMenu(context, now = Date.now()) {
+  if (!greenfieldPizzaKing(context) || now < Date.parse("2026-12-06") || now >= Date.parse("2026-12-13")) return [];
+  const names = ["Create Your Own Pizza","Royal Feast","Veggie Feast","Pepperoni Feast","Meat Feast","Chicken Ranch Feast","Hawaiian Feast","Side Salad","Chef's Salad","Pasta Salad","King's Wings","Bread Stix","Garlic Bread","8-inch Original Giant Sub","8-inch Chicken Sub","8-inch BLT Sub","Stromboli Wrap-Up","Sub Wrap-Up","Create Your Own Wrap-Up"];
+  const items = names.map(name => ({name, address:greenfieldListing.address, restaurant:"Pizza King", url:greenfieldOrderUrl, source:"web", checked:"2026-12-06", description:""}));
+  items.push({...items[0],name:'Create Your Own Pizza — 10" with Cauliflower Crust',description:"10-inch base with the cauliflower crust option selected. Carb count for this location is unverified.",url:greenfieldOrderUrl + "/66fec1c28a44a2fdf10e6052?id=66fec1c28a44a2fdf10e6053#item"});
+  return items;
+}
+
+export function crustReference(context, catalog) {
+  if (!greenfieldPizzaKing(context) || !(/cauliflower/i.test(context) || catalog.some(item=>/cauliflower/i.test(item.name)))) return null;
+  return {url:"https://www.pizzaking.com/docs/Cauliflower-Crust-Nutritional-Information-1-1.pdf",
+    label:"Pizza King’s 10-inch cauliflower crust label",
+    text:"The published label for crust GF-SGCP10-24 lists 13 g total carbs and 1 g fiber per ⅙ crust. That is about 12 g net per serving and 72 g net per whole bare crust. Sauce and toppings are additional. The crust used at this location has not been confirmed."};
+}
+
+function structuredNutrition(nutrition) {
+  if (!nutrition || !nutrition.servingSize) return null;
+  function amount(key, units) {
+    const match = String(nutrition[key] || "").trim().match(new RegExp("^(\\d+(?:\\.\\d+)?)\\s*(?:"+units+")$", "i"));
+    return match ? Number(match[1]) : null;
+  }
+  const values = {calories:amount("calories","kcal|calories|cal"),protein_g:amount("proteinContent","g|grams"),carbs_g:amount("carbohydrateContent","g|grams"),
+    fat_g:amount("fatContent","g|grams"),fiber_g:amount("fiberContent","g|grams")};
+  if (Object.values(values).some(value=>value === null) || values.carbs_g < values.fiber_g) return null;
+  return {...values,net_carbs_g:Math.round((values.carbs_g-values.fiber_g)*10)/10,serving:clean(nutrition.servingSize).slice(0,100)};
+}

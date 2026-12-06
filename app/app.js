@@ -1,4 +1,5 @@
-import { mealPhotoPaths, photoMetadata, mealPhotoControls, renderPendingPhotos, addMealPhotos, showSavedPhotos, uploadMealPhotos } from "./meal-photos.js?v=20261204-release-1";
+import { initializePhotoCamera } from "./photo-camera.js?v=20261206-menu-1";
+import { mealPhotoPaths, photoMetadata, mealPhotoControls, renderPendingPhotos, addMealPhotos, showSavedPhotos, uploadMealPhotos } from "./meal-photos.js?v=20261206-menu-1";
 import { createDraftNavigation } from "./draft-navigation.js?v=20261204-release-1";
 import { reviewedPhotoDescription } from "./photo-review.js?v=20261204-release-1";
 import { createMealDrafts } from "./meal-drafts.js?v=20261204-release-1";
@@ -10,7 +11,7 @@ import { adaptiveHydrationGuidance } from "./adaptive-hydration.js?v=20261004-1"
 import { entryDateDisplayLabel, localDateValue as localEntryDateValue, occurredAtForEntryDate, quickDateOptions } from "./entry-date.js?v=20260813-4";
 import { estimatedAdultBmi, formatWeight, formatWeightChange, normalizeUnitSystem, parseHeightCm, shouldEnableWeightTracking, weightFromKg, weightToKg } from "./health-metrics.js?v=20260813-4";
 import { initializeSavedFoods } from "./saved-foods.js?v=20261204-release-1";
-import { normalizeRestaurantPlan, restaurantChoiceLetters, restaurantFitLabels, restaurantMapUrl, restaurantOptionToLedgerEntry, safeRestaurantSourceUrl } from "./restaurant-plan.js?v=20261004-1";
+import { normalizeRestaurantPlan, restaurantChoiceLetters, restaurantFitLabels, restaurantMapUrl, restaurantOptionToLedgerEntry, safeRestaurantSourceUrl } from "./restaurant-plan.js?v=20261206-menu-1";
 import { portionCompositionExplanation, estimateInflammationScore, inflammationBand, inflammationImpact, inflammationProgressBackgroundSize, summarizeInflammationEntries, summarizeInflammationReport, weightedInflammationScore } from "./inflammation-impact.js?v=20261204-release-1";
 import { resolvePrimaryEatingStyle } from "./profile-preferences.js?v=20260929-1";
 import { metricProgressSegments } from "./metric-progress.js?v=20260930-1";
@@ -24,6 +25,7 @@ document.querySelector("#focus-quick-entry")?.addEventListener("click", () => {
 const dietStyles = ["Mediterranean", "Low Inflammation", "Low-carb", "Pescatarian", "DASH", "Vegetarian", "High-protein", "Flexible"];
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
+initializePhotoCamera();
 const session = await requireSession();
 if (!session) throw new Error("Authentication required");
 
@@ -2214,6 +2216,7 @@ $("#photo-input").addEventListener("change", (event) => {
   }
   state.photo = form.mealPhotoFiles?.[0] || null;
   renderPendingPhotos(form);
+  saveQuickDraft();
   if (state.photo) toast(`${form.mealPhotoFiles.length} meal photo(s) ready. Add details, then Log.`);
 });
 $("#entry-form").addEventListener("click", (event) => {
@@ -2226,11 +2229,34 @@ $("#entry-form").addEventListener("click", (event) => {
   renderPendingPhotos(form); saveQuickDraft();
 });
 
+$("#restaurant-meal-photo").addEventListener("change", event => {
+  const files = [...event.target.files];
+  event.target.value = "";
+  if (!files.length) return;
+  if ($("#quick-entry").value.trim() || state.photo || quickLogSubmitting) {
+    toast("Finish or clear your existing Log draft before starting a restaurant meal.");
+    return;
+  }
+  const form = $("#entry-form");
+  try { addMealPhotos(form, {}, files); }
+  catch (error) { toast(error.message); return; }
+  state.photo = form.mealPhotoFiles[0];
+  $("#meal-label").value = defaultMealLabel();
+  resetQuickEntryDate();
+  showAppView("log");
+  saveQuickDraft();
+  $("#quick-entry").focus();
+  toast("Meal photo ready. Add what you ate, then select Log.");
+});
+
 function clearCoachPhoto() {
   state.coachPhoto = null;
   $("#coach-photo-input").value = "";
   $("#coach-photo-name").textContent = "No photo selected.";
+  $("#clear-coach-photo").hidden = true;
 }
+
+$("#clear-coach-photo").addEventListener("click", clearCoachPhoto);
 
 function clearRestaurantLocation() {
   state.restaurantLocation = null;
@@ -2288,17 +2314,20 @@ $("#coach-photo-input").addEventListener("change", (event) => {
     return;
   }
   state.coachPhoto = file;
+  $("#clear-coach-photo").hidden = !file;
   $("#coach-photo-name").textContent = file ? `${file.name} ready` : "No photo selected.";
-  if (file) toast("Fridge or pantry photo ready for private analysis.");
+  if (file) toast(state.coachMode === "restaurant" ? "Menu photo ready." : "Fridge or pantry photo ready.");
 });
 
 function openCoachAction(mode) {
   showAppSubview("plan", "tool");
+  if (state.coachMode !== mode) clearCoachPhoto();
   state.coachMode = mode;
   state.restaurantPlan = null;
   const restaurantMode = mode === "restaurant";
   const recipeMode = mode === "recipe";
-  if (restaurantMode || recipeMode) clearCoachPhoto(); else clearRestaurantLocation();
+  if (!restaurantMode) clearRestaurantLocation();
+  $("#restaurant-menu-text").value = "";
   $("#coach-action-title").textContent = restaurantMode ? "Restaurant Mode" : recipeMode ? "Recreate a Favorite Meal · Beta" : "Plan Your Next Meal";
   $("#coach-action-prompt").textContent = restaurantMode
     ? "For local results, start with your ZIP or ZIP+4. Then enter a restaurant, menu item, or what you are considering ordering."
@@ -2310,7 +2339,10 @@ function openCoachAction(mode) {
     : recipeMode
       ? "e.g. grilled chicken with garlic cream sauce and roasted vegetables"
       : "e.g. 30 minutes, cooking for two, something low carb";
-  $("#coach-photo-field").hidden = restaurantMode || recipeMode;
+  $("#coach-photo-field").hidden = recipeMode;
+  $("#restaurant-menu-inputs").hidden = !restaurantMode;
+  $("#coach-photo-title").textContent = restaurantMode ? "Menu photo" : "Optional fridge or pantry photo";
+  $("#coach-photo-help").textContent = restaurantMode ? "Use a readable menu page for this location." : "Show Meal Daddy what ingredients are available.";
   $("#restaurant-location-field").hidden = !restaurantMode;
   $("#recipe-options").hidden = !recipeMode;
   if (recipeMode) {
@@ -2370,12 +2402,13 @@ function renderRestaurantPlan(rawPlan) {
       return `<article class="restaurant-choice">
         <span class="restaurant-choice-letter" aria-hidden="true">${restaurantChoiceLetters[index]}</span>
         <div class="restaurant-choice-main"><span>${escapeHtml(restaurantFitLabels[index])}</span><h3>${escapeHtml(restaurantName)}</h3>${address ? `<div class="restaurant-address"><button type="button" data-copy-restaurant-address="${escapeHtml(address)}">Copy</button><small>${escapeHtml(address)}</small>${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer">Maps</a>` : ""}</div>` : ""}<h4>${escapeHtml(String(option.title || `Option ${restaurantChoiceLetters[index]}`))}</h4><p>${escapeHtml(conciseOrder)}</p></div>
-        ${substitutions.length ? `<ul class="restaurant-substitutions" aria-label="Accepted substitutions">${substitutions.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>` : ""}
-        <div class="restaurant-choice-metrics"><span><strong>${formatEstimateNumber(option.calories)} cal</strong>Energy</span><span><strong>${formatEstimateNumber(option.protein_g)}g</strong>Protein</span><span><strong>${formatEstimateNumber(option.net_carbs_g)}g</strong>Net carbs</span><span><strong>${formatEstimateNumber(option.fiber_g)}g</strong>Fiber</span></div>
+        ${substitutions.length ? `<div><strong>Ask about these changes</strong><ul class="restaurant-substitutions" aria-label="Modifications to ask about">${substitutions.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></div>` : ""}
+        <div class="restaurant-choice-metrics"><span><strong>${formatEstimateNumber(option.calories)} cal</strong>Energy</span><span><strong>${formatEstimateNumber(option.protein_g)}g</strong>Protein</span><span><strong>${option.carbs_unverified ? "Unverified" : formatEstimateNumber(option.net_carbs_g) + "g"}</strong>Net carbs</span><span><strong>${formatEstimateNumber(option.fiber_g)}g</strong>Fiber</span></div>
+        <p>Portion: ${escapeHtml(String(option.serving || "One order"))}</p>
         <p class="restaurant-choice-why">${escapeHtml(String(option.why || ""))}</p>
-        <p class="restaurant-choice-source">${published ? `Restaurant-published values · <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">view source</a>` : "Meal Daddy estimate · published values were not confirmed"}</p>
-        <button class="button button-quiet" type="button" data-review-restaurant-option="${index}">Add photos / review ${restaurantChoiceLetters[index]}</button>
-        <button class="button" type="button" data-log-restaurant-option="${index}">Add ${restaurantChoiceLetters[index]} to Today’s Entries</button>
+        <p class="restaurant-choice-source">${sourceUrl ? `<a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">View this location’s menu</a>${option.menu_checked_on ? " · checked " + escapeHtml(option.menu_checked_on) : ""}` : option.menu_source === "photo" ? "From your menu photo" : "From your pasted menu"} · ${published ? "Published nutrition" : "Estimated nutrition"}</p>
+        <button class="button button-quiet" type="button" data-review-restaurant-option="${index}">Review / photograph ${restaurantChoiceLetters[index]}</button>
+        ${option.carbs_unverified ? '<p>Confirm the crust label and portion before logging carbs.</p>' : `<button class="button" type="button" data-log-restaurant-option="${index}">Add ${restaurantChoiceLetters[index]} to Today’s Entries</button>`}
       </article>`;
     }).join("")}
     <p class="restaurant-plan-note">Nutrition varies by location, preparation, portion, and substitutions. Choosing an option adds the customized order to Today’s Entries. You can save it as a favorite from the entry afterward.</p>
@@ -2477,21 +2510,27 @@ $("#coach-action-result").addEventListener("submit", async (event) => {
 $("#coach-action-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const enteredContext = $("#coach-action-context").value.trim();
-  if (["restaurant", "recipe"].includes(state.coachMode) && !enteredContext) {
+  const menuText = state.coachMode === "restaurant" ? $("#restaurant-menu-text").value.trim() : "";
+  const hasMenu = state.coachMode === "restaurant" && (state.coachPhoto || menuText);
+  if (hasMenu && state.coachPhoto && menuText) {
+    toast("Use one menu source at a time. Clear the pasted names or remove the menu photo.");
+    return;
+  }
+  if (["restaurant", "recipe"].includes(state.coachMode) && !enteredContext && !hasMenu) {
     toast(state.coachMode === "recipe" ? "Describe the favorite meal you want to recreate." : "Enter a restaurant, type of food, or what you want help ordering.");
     return;
   }
-  if (!enteredContext && !state.coachPhoto) {
+  if (!enteredContext && !state.coachPhoto && !menuText) {
     toast("Add a few details or a fridge or pantry photo so Meal Daddy can help.");
     return;
   }
-  const context = enteredContext || "Use my fridge or pantry photo to suggest my next meal.";
+  const context = enteredContext || (hasMenu ? "Restaurant" : "Use my fridge or pantry photo to suggest my next meal.");
   const button = $("#run-coach-action");
   const status = $("#coach-action-status");
   const result = $("#coach-action-result");
   button.disabled = true;
   status.textContent = state.coachMode === "restaurant"
-    ? "Reviewing your options..."
+    ? (hasMenu ? "Reading your menu…" : "Checking the menu for this location…")
     : state.coachMode === "recipe"
       ? "Checking saved recipes and building your personalized recreation..."
     : state.coachPhoto
@@ -2501,7 +2540,7 @@ $("#coach-action-form").addEventListener("submit", async (event) => {
   result.hidden = true;
   let photoPath = "";
   try {
-    if (state.coachMode === "dinner" && state.coachPhoto) {
+    if (state.coachMode !== "recipe" && state.coachPhoto) {
       const preparedPhoto = await preparePrivateImage(state.coachPhoto);
       const safeName = preparedPhoto.name.replace(/[^a-z0-9._-]/gi, "-");
       photoPath = `${user.id}/coach-${crypto.randomUUID()}-${safeName}`;
@@ -2523,6 +2562,7 @@ $("#coach-action-form").addEventListener("submit", async (event) => {
         detailLevel: recipeMode ? detailLevel : undefined,
         searchCurrent: recipeMode ? $("#recipe-search-current").checked : undefined,
         photoPath,
+        menuText,
         location: state.coachMode === "restaurant" ? state.restaurantLocation : null,
         nutritionContext: {
           calories: Math.round(state.currentTotals.calories),
@@ -2541,9 +2581,7 @@ $("#coach-action-form").addEventListener("submit", async (event) => {
     if (error || (!data?.guidance && !data?.restaurantPlan && !data?.recipePlan)) {
       const failure = error ? await readFunctionFailure(error) : { message: "" };
       const baseMessage = data?.error || failure.message || error?.message || "Meal Daddy could not generate guidance right now.";
-      status.textContent = state.coachMode === "restaurant"
-        ? `${baseMessage} Begin the description with your ZIP or ZIP+4, followed by the restaurant or request, and retry.`
-        : baseMessage;
+      status.textContent = baseMessage;
       return;
     }
     status.hidden = true;
@@ -2557,17 +2595,22 @@ $("#coach-action-form").addEventListener("submit", async (event) => {
       state.restaurantPlan = null;
       result.textContent = data.guidance;
     }
+    if (state.coachMode === "restaurant" && data.nutritionReference) {
+      const ref = data.nutritionReference, url = safeRestaurantSourceUrl(ref.url);
+      if (url) {
+        const note = document.createElement("p"), link = document.createElement("a");
+        link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = ref.label;
+        note.append(document.createTextNode(ref.text + " "), link); result.append(note);
+      }
+    }
     result.hidden = false;
-    clearCoachPhoto();
-    clearRestaurantLocation();
+    if (!data.menuUnavailable) { clearCoachPhoto(); clearRestaurantLocation(); }
   } catch (error) {
     const baseMessage = error?.message || "Meal Daddy could not generate guidance right now.";
-    status.textContent = state.coachMode === "restaurant"
-      ? `${baseMessage} Begin the description with your ZIP or ZIP+4, followed by the restaurant or request, and retry.`
-      : baseMessage;
+    status.textContent = baseMessage;
   } finally {
     if (photoPath) {
-      const { error: removeError } = await supabase.storage.from("meal-photos").remove(uploadedPhotoPaths);
+      const { error: removeError } = await supabase.storage.from("meal-photos").remove([photoPath]);
       if (removeError) console.warn("Temporary coach photo cleanup failed.", removeError);
     }
     button.disabled = false;
@@ -2633,8 +2676,8 @@ async function openLeftoverAdjustment(entry, trigger) {
   $("#leftover-review-status").textContent = "";
   const hasOriginalPhoto = typeof originalEstimateForAdjustment(entry.nutrition_estimate).photo_path === "string";
   $("#leftover-adjustment-intro").textContent = hasOriginalPhoto
-    ? `Take a second photo of what remains from ${entry.description}. Meal Daddy will compare it with the original photo.`
-    : `Take a photo of what remains from ${entry.description}. No original photo is attached, so add a short note and carefully review the percentages.`;
+    ? `Take or choose an after-meal photo of what remains from ${entry.description}. Meal Daddy will compare it with the original photo.`
+    : `Take or choose a photo of what remains from ${entry.description}. No original photo is attached, so add a short note and carefully review the percentages.`;
   $("#leftover-adjustment").hidden = false;
   document.body.classList.add("modal-open");
   $("#leftover-photo-input").focus();
@@ -2748,7 +2791,7 @@ $("#leftover-analysis-form").addEventListener("submit", async (event) => {
     }
   } finally {
     if (photoPath) {
-      const { error: cleanupError } = await supabase.storage.from("meal-photos").remove(uploadedPhotoPaths);
+      const { error: cleanupError } = await supabase.storage.from("meal-photos").remove([photoPath]);
       if (cleanupError) console.warn("Temporary after-meal photo cleanup failed.", cleanupError);
     }
     button.disabled = false;

@@ -83,10 +83,18 @@
         <button class="v1-subview-back" type="button" data-subview-back="plan">← Back to Plan</button>
         <label><strong id="coach-action-title">Plan Your Next Meal</strong><span id="coach-action-prompt">Describe what you have, or add a fridge or pantry photo. Include your available time or what sounds good.</span><textarea id="coach-action-context" maxlength="1000" rows="3"></textarea></label>
         <div id="coach-photo-field" class="coach-photo-field">
-          <p><strong>Optional fridge or pantry photo</strong><span>Show Meal Daddy what ingredients are available.</span></p>
-          <label class="coach-photo-picker"><span>Take or choose a photo</span><input id="coach-photo-input" type="file" accept="image/*" capture="environment" /></label>
+          <p><strong id="coach-photo-title">Optional fridge or pantry photo</strong><span id="coach-photo-help">Show Meal Daddy what ingredients are available.</span></p>
+          <label class="coach-photo-picker"><span>Take a photo</span><input data-camera-for="coach-photo-input" type="file" accept="image/*" capture="environment" /></label>
+          <label class="coach-photo-picker"><span>Choose from device</span><input id="coach-photo-input" type="file" accept="image/*" /></label>
+          <button type="button" id="clear-coach-photo" hidden>Remove photo</button>
           <span id="coach-photo-name" class="coach-photo-name">No photo selected.</span>
           <small>The photo is temporarily uploaded to your private account for this request and removed after guidance is generated.</small>
+        </div>
+        <div id="restaurant-menu-inputs" hidden>
+          <details><summary>Paste menu items</summary><label>One item name per line<textarea id="restaurant-menu-text" rows="4" maxlength="6000"></textarea></label></details>
+          <p><strong>Photograph your meal for Today’s Entries</strong></p>
+          <label class="coach-photo-picker"><span>Take a meal photo</span><input data-camera-for="restaurant-meal-photo" type="file" accept="image/*" capture="environment" /></label>
+          <label class="coach-photo-picker"><span>Choose meal photos</span><input id="restaurant-meal-photo" type="file" accept="image/*" multiple /></label>
         </div>
         <div id="restaurant-location-field" class="coach-location-field" hidden>
           <p><strong>Optional current area</strong><span>Use your location, or begin the description with your ZIP code, to improve proximity and directions.</span></p>
@@ -120,7 +128,8 @@
         </div>
         <div class="entry-actions">
           <button class="mode-button is-active" data-entry-mode="text" type="button"><span>Text</span></button>
-          <label class="mode-button" data-entry-mode="photo"><span>Photo</span><input id="photo-input" type="file" accept="image/*" multiple /></label>
+          <label class="mode-button" data-entry-mode="photo"><span>Take a photo</span><input data-camera-for="photo-input" type="file" accept="image/*" capture="environment" /></label>
+          <label class="mode-button" data-entry-mode="photo"><span>Choose photos</span><input id="photo-input" type="file" accept="image/*" multiple /></label>
           <button class="mode-button favorite-picker-button" id="choose-favorite" type="button"><span aria-hidden="true">🍎</span><span>Favorite</span></button>
           <div class="entry-submit-actions">
             <button class="log-button" id="log-entry" type="submit" name="quick_action" value="log">Log</button>
@@ -303,7 +312,8 @@
             <label><input type="radio" name="saved_food_item_type" value="home_meal" /><span><strong>Home food</strong><small>A recurring meal or recipe serving.</small></span></label>
             <label><input type="radio" name="saved_food_item_type" value="restaurant_item" /><span><strong>Restaurant item</strong><small>A menu item, published values, or plate photo.</small></span></label>
           </fieldset>
-          <label class="saved-food-photo-picker"><span>Take or choose a photo</span><input id="saved-food-photo-input" type="file" accept="image/*" capture="environment" /></label>
+          <label class="saved-food-photo-picker"><span>Take a photo</span><input data-camera-for="saved-food-photo-input" type="file" accept="image/*" capture="environment" /></label>
+          <label class="saved-food-photo-picker"><span>Choose from device</span><input id="saved-food-photo-input" type="file" accept="image/*" /></label>
           <span class="saved-food-photo-name" id="saved-food-photo-name">No photo selected.</span>
           <label class="saved-food-context"><span>Helpful details <small>(optional)</small></span><textarea id="saved-food-photo-context" rows="3" maxlength="700" placeholder="Product and serving, ingredients, restaurant and menu item, or any modifications"></textarea></label>
           <p class="saved-food-processing-note">The photo is temporarily uploaded to your protected account and sent to your selected AI provider for this analysis. It is deleted after processing. If you later choose &quot;Keep photo,&quot; Meal Daddy saves a separate private copy only after you approve the values.</p>
@@ -364,9 +374,10 @@
         <div><p class="eyebrow">Second-photo correction</p><h2 id="leftover-adjustment-title">Adjust what I ate</h2></div>
         <button class="leftover-adjustment-close" type="button" data-close-leftover-adjustment aria-label="Close">&times;</button>
       </header>
-      <p class="leftover-adjustment-intro" id="leftover-adjustment-intro">Take a photo of what remains. Meal Daddy will compare it with the original meal photo when available.</p>
+      <p class="leftover-adjustment-intro" id="leftover-adjustment-intro">Take or choose a photo of what remains. Meal Daddy will compare it with the original meal photo when available.</p>
       <form id="leftover-analysis-form">
-        <label class="leftover-photo-picker"><span>Take an after-meal photo</span><input id="leftover-photo-input" type="file" accept="image/*" capture="environment" required /></label>
+        <label class="leftover-photo-picker"><span>Take an after-meal photo</span><input data-camera-for="leftover-photo-input" type="file" accept="image/*" capture="environment" /></label>
+          <label class="leftover-photo-picker"><span>Choose an after-meal photo</span><input id="leftover-photo-input" type="file" accept="image/*" /></label>
         <span class="leftover-photo-name" id="leftover-photo-name">No photo selected.</span>
         <label class="leftover-context"><span>What was left? <small>(optional but helpful)</small></span><textarea id="leftover-context" rows="2" maxlength="500" placeholder="For example: ate all the chicken, left half the fries and most of the sauce"></textarea></label>
         <p class="leftover-privacy">The after photo is temporarily uploaded to your protected account, processed by your selected AI provider, and deleted after analysis. The original meal entry and its saved nutrition remain unchanged until you confirm.</p>
@@ -378,7 +389,7 @@
         <label class="leftover-overall"><span>Estimated amount of the whole meal eaten</span><span><input id="leftover-overall-percent" type="number" min="0" max="100" step="1" inputmode="numeric" required />%</span></label>
         <fieldset id="leftover-components" class="leftover-components" hidden><legend>Amount eaten by item</legend><div id="leftover-component-list"></div></fieldset>
         <p class="leftover-estimate-note">This is still a visual estimate. Change any percentage that does not look right. Applying it updates only this meal, never the reusable item in My Foods.</p>
-        <div class="leftover-actions"><button class="button button-primary" type="submit">Apply correction</button><button class="button button-quiet" type="button" id="leftover-review-back">Retake photo</button></div>
+        <div class="leftover-actions"><button class="button button-primary" type="submit">Apply correction</button><button class="button button-quiet" type="button" id="leftover-review-back">Change photo</button></div>
         <p class="leftover-status" id="leftover-review-status" role="status" aria-live="polite"></p>
       </form>
     </article>
@@ -420,7 +431,7 @@
     <div class="onboarding-panel"><div class="step-indicator"><span class="is-active"></span><span></span><span></span></div><p class="eyebrow">A few basics first</p><h1 id="onboarding-title">How do you like to eat?</h1><p>Choose the closest fit. You can adjust individual preferences anytime.</p><div class="choice-grid" id="diet-options"></div><label class="select-field">Coaching tone<select id="tone-options"><option value="supportive">Supportive</option><option value="direct">Direct</option><option value="data_focused">Data-focused</option><option value="playful">Playful</option></select></label><button class="button button-primary full-button" id="continue-onboarding" type="button" disabled>Save my starting plan</button><p class="privacy-line">These preferences are protected by row-level security and can only be accessed by your account.</p></div>
   </section>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="./app.js?v=20261204-save-3" type="module"></script>
+  <script src="./app.js?v=20261206-menu-1" type="module"></script>
   <script src="./register-sw.js?v=20260930-1"></script>
 </body>
 </html>

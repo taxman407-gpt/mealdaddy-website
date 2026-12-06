@@ -17,10 +17,10 @@ export function restaurantMapUrl(restaurantName, address) {
 
 export function normalizeRestaurantPlan(rawPlan, today = new Date().toISOString().slice(0, 10)) {
   const options = Array.isArray(rawPlan?.options) ? rawPlan.options.slice(0, 3) : [];
-  if (options.length !== 3) return null;
+  if (!options.length) return null;
   return {
     restaurant: String(rawPlan.restaurant || "Restaurant").slice(0, 160),
-    overview: String(rawPlan.overview || "Here are three ways to order around your goals.").slice(0, 500),
+    overview: String(rawPlan.overview || "Menu choices for your goals.").slice(0, 500),
     source_checked_on: String(rawPlan.source_checked_on || today).slice(0, 10),
     options: options.map((option, index) => ({
       ...option,
@@ -48,7 +48,7 @@ export function restaurantOptionToSavedFood(plan, option) {
     item_type: "restaurant_item",
     name: String(option.title || `${plan.restaurant} customized meal`).slice(0, 160),
     brand_or_restaurant: restaurantName,
-    serving_description: "1 customized order",
+    serving_description: String(option.serving || "1 customized order"),
     calories: Number(option.calories || 0),
     protein_g: Number(option.protein_g || 0),
     carbs_g: Number(option.carbs_g || 0),
@@ -78,6 +78,7 @@ export function restaurantOptionToLedgerEntry(plan, option) {
   return {
     description: [
       `${restaurantName}: ${order}`,
+      option.serving ? `Portion: ${option.serving}` : "",
       substitutions.length ? `Substitutions: ${substitutions.join("; ")}` : ""
     ].filter(Boolean).join(". ").slice(0, 1200),
     nutrition_estimate: {
