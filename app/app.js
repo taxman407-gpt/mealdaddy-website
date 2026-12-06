@@ -1,4 +1,4 @@
-import { initializePhotoCamera } from "./photo-camera.js?v=20261206-menu-1";
+import { initializePhotoCamera } from "./photo-camera.js?v=20261206-menu-2";
 import { mealPhotoPaths, photoMetadata, mealPhotoControls, renderPendingPhotos, addMealPhotos, showSavedPhotos, uploadMealPhotos } from "./meal-photos.js?v=20261206-menu-1";
 import { createDraftNavigation } from "./draft-navigation.js?v=20261204-release-1";
 import { reviewedPhotoDescription } from "./photo-review.js?v=20261204-release-1";

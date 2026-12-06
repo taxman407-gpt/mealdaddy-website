@@ -4,7 +4,9 @@ export function initializePhotoCamera() {
     const camera = event.target.closest("input[data-camera-for]");
     if (!camera?.files.length) return;
     const picker = document.getElementById(camera.dataset.cameraFor);
-    picker.files = camera.files;
+    const selected = new DataTransfer();
+    for (const file of camera.files) selected.items.add(file);
+    picker.files = selected.files;
     picker.dispatchEvent(new Event("change", {bubbles:true}));
     camera.value = "";
   });
