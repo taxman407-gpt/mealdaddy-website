@@ -51,7 +51,7 @@ for (const provider of ['openai', 'anthropic', 'gemini']) {
   assert.equal(control('#byok-settings-form').hidden, false);
   await request();
   assert.equal(sent.byok.provider, provider);
-  const route = await resolveAiConnection({ admin, userId: 'fixture', byokInput: sent.byok, env: () => 'true' });
+  const route = await resolveAiConnection({ admin, userId: 'fixture', byokInput: sent.byok, env: name => name === 'ENABLE_LIVE_BYOK' ? 'true' : undefined });
   assert.equal(route.provider, provider);
   assert.equal(route.modelFor('hosted-default'), 'chosen-model');
   assert.equal(route.cost(50_000), 0);

@@ -1,5 +1,5 @@
 import {PRIVATE_BETA_DEPLOYMENT} from "./beta-deployment.mjs";
-import {validateByok,callByokProvider} from './byok-provider.mjs';
+import {byokRequestsEnabled,validateByok,callByokProvider} from './byok-provider.mjs';
 import {openByokCredentials} from './byok-cloud-vault.mjs';
 import {lifetimeAccess} from './membership-policy.mjs';
 import {createSponsoredBetaConnection} from './beta-sponsored-provider.mjs';
@@ -41,7 +41,7 @@ export async function resolveAiConnection({admin,userId,byokInput,hostedKey,env=
  }
  let credentials=null;
  if(plan==='byo'){
-  if(env('ENABLE_BYOK')!=='true')throw failure('BYOK requests are not enabled. No hosted provider was used.');
+  if(!byokRequestsEnabled(env, {privateBeta:PRIVATE_BETA_DEPLOYMENT, storage:byokInput?.storage}))throw failure('BYOK requests are not enabled. No hosted provider was used.');
   if(byokInput?.storage==='cloud'){
    if(env('ENABLE_BYOK_CLOUD')!=='true')throw failure('Account provider connections are not enabled.');
    const {data,error}=await admin.from('byok_cloud_credentials').select('version,provider,model,nonce,ciphertext').eq('user_id',userId).maybeSingle();

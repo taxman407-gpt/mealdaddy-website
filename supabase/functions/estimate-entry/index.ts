@@ -5,7 +5,7 @@ import {PRIVATE_BETA_DEPLOYMENT} from "../_shared/beta-deployment.mjs";
 import { createSponsoredBetaConnection } from "../_shared/beta-sponsored-provider.mjs";
 import { openByokCredentials } from "../_shared/byok-cloud-vault.mjs";
 import { lifetimeAccess } from "../_shared/membership-policy.mjs";
-import { validateByok, callByokProvider } from "../_shared/byok-provider.mjs";
+import { byokRequestsEnabled, validateByok, callByokProvider } from "../_shared/byok-provider.mjs";
 import { createClient } from "npm:@supabase/supabase-js@2.54.0";
 import { gatePhotoComponents } from "../_shared/photo-review.mjs";
 import { applyComponentTotals } from "../_shared/nutrition-reconciliation.mjs";
@@ -101,7 +101,10 @@ Deno.serve(async (request) => {
       if (body.byok.key || body.byok.model) return json({error:"Sponsor-paid requests must not include a personal key or model."},422);
       sponsorInput = {provider:body.byok.provider};
     } else if (body.byok !== undefined) {
-      if (Deno.env.get("ENABLE_BYOK") !== "true") return json({ error: "BYOK is not enabled in this environment." }, 503);
+      const enabled = byokRequestsEnabled((name: string) => Deno.env.get(name), {
+        privateBeta: PRIVATE_BETA_DEPLOYMENT, storage: body.byok?.storage
+      });
+      if (!enabled) return json({ error: "BYOK is not enabled in this environment." }, 503);
       if (body.byok?.storage === "cloud") cloudByok = true;
       else {
         try { byok = validateByok(body.byok); }

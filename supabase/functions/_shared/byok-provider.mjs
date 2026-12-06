@@ -1,4 +1,10 @@
 // Keys remain request-local. Provider URLs are fixed; there is no fallback or retry.
+// Live device keys can be enabled without changing beta or account-stored key access.
+export function byokRequestsEnabled(env, {privateBeta, storage}) {
+  const liveDeviceSetting = !privateBeta && storage !== 'cloud' ? env('ENABLE_LIVE_BYOK') : undefined;
+  return (liveDeviceSetting ?? env('ENABLE_BYOK')) === 'true';
+}
+
 export function validateByok(value) {
   if (!value || !['openai', 'anthropic', 'gemini'].includes(value.provider)) throw new Error('Select OpenAI, Anthropic, or Gemini.');
   const key = String(value.key || '').trim();

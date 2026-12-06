@@ -3,7 +3,7 @@ import { validatedMealPhotoPaths } from "../supabase/functions/_shared/meal-phot
 import {createSponsoredBetaConnection} from "../supabase/functions/_shared/beta-sponsored-provider.mjs";
 import {sealByokCredentials, openByokCredentials} from "../supabase/functions/_shared/byok-cloud-vault.mjs";
 import { lifetimeAccess } from "../supabase/functions/_shared/membership-policy.mjs";
-import { validateByok, callByokProvider } from "../supabase/functions/_shared/byok-provider.mjs";
+import { byokRequestsEnabled, validateByok, callByokProvider } from "../supabase/functions/_shared/byok-provider.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
@@ -25,7 +25,7 @@ const owner = '00000000-0000-4000-8000-000000000001';
 const baseNutrients = Object.fromEntries(contract.nutrientFields.map((field) => [field, 0]));
 function component(name, calories, extras = {}) { return { ...baseNutrients, name, calories, evidence_type: 'description_estimate', confidence: 'medium', inflammation_score: 3, inflammation_impact: 'neutral', inflammation_note: 'Test estimate.', ...extras }; }
 function answer(components) { return { ...baseNutrients, components, entry_description: 'Synthetic meal', photo_quality: { suitable: true, reason: '' }, photo_description: '', description_reconciliation_note: '', label_detected: false, label_food: {}, inflammation_score: 3, inflammation_summary: 'Test estimate.', confidence: 'medium', note: 'Synthetic fixture.' }; }
-async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind = 'meal', status = 'pending_estimate', response = answer([component('1 oz vinaigrette', 45)]), providerOutput, providerTruncated = false, stale = false, mfa = true, adult = true, ownRow = true, body = {}, authorization = true, plan = "core", membershipStatus = 'active', grant = null, enableByok = false, hostedConfigured = true, cloudEnabled = false, cloudRecord = null, masterSecret = "", sponsorEnabled=false, sponsorAllowed=true, monthlyUsed = 0, dailyCalls = 0, inProgress = false, aiEnabled = true } = {}) {
+async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind = 'meal', status = 'pending_estimate', response = answer([component('1 oz vinaigrette', 45)]), providerOutput, providerTruncated = false, stale = false, mfa = true, adult = true, ownRow = true, body = {}, authorization = true, plan = "core", membershipStatus = 'active', grant = null, enableByok = false, liveDeviceByok, hostedConfigured = true, cloudEnabled = false, cloudRecord = null, masterSecret = "", sponsorEnabled=false, sponsorAllowed=true, monthlyUsed = 0, dailyCalls = 0, inProgress = false, aiEnabled = true } = {}) {
   let handler;
   let providerCalls = 0, photoDownloads = 0, writes = 0, settlements = 0;
   let submitted;
@@ -76,10 +76,10 @@ async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind 
     }
   };
   const context = {
-    trackedAiCall, PRIVATE_BETA_DEPLOYMENT:false, validatedMealPhotoPaths, ...contract, applyComponentTotals, gatePhotoComponents, openByokCredentials, validateByok, callByokProvider, lifetimeAccess,
+    trackedAiCall, PRIVATE_BETA_DEPLOYMENT:false, validatedMealPhotoPaths, ...contract, applyComponentTotals, gatePhotoComponents, openByokCredentials, byokRequestsEnabled, validateByok, callByokProvider, lifetimeAccess,
     createClient: () => client,
     requireAdultEligibility:async()=>adult?({ok:true}):({ok:false,status:403,error:"Adult confirmation required"}),requireConditionalMfa: async () => mfa ? { ok: true } : { ok: false, status: 403, error: 'MFA required.' },
-    Deno: { env: { get(name) { if(name === 'ENABLE_BYOK_CLOUD') return cloudEnabled ? 'true' : 'false'; if(name === 'BYOK_VAULT_MASTER_KEY') return masterSecret; if(name === 'ENABLE_BYOK') return enableByok ? 'true' : 'false'; if(name === 'OPENAI_API_KEY' && !hostedConfigured) return undefined; return name === 'SUPABASE_URL' ? 'https://synthetic.example.test' : name === 'SUPABASE_PUBLISHABLE_KEYS' ? '{}' : 'test-value'; } }, serve(fn) { handler = fn; } },
+    Deno: { env: { get(name) { if(name === 'ENABLE_LIVE_BYOK') return liveDeviceByok; if(name === 'ENABLE_BYOK_CLOUD') return cloudEnabled ? 'true' : 'false'; if(name === 'BYOK_VAULT_MASTER_KEY') return masterSecret; if(name === 'ENABLE_BYOK') return enableByok ? 'true' : 'false'; if(name === 'OPENAI_API_KEY' && !hostedConfigured) return undefined; return name === 'SUPABASE_URL' ? 'https://synthetic.example.test' : name === 'SUPABASE_PUBLISHABLE_KEYS' ? '{}' : 'test-value'; } }, serve(fn) { handler = fn; } },
     AbortSignal, crypto: webcrypto, TextEncoder, Uint8Array, Response, Request, Blob, URL, btoa, atob,
     fetch: async (url, options) => {
       assert.ok(['https://api.openai.com/v1/responses','https://api.anthropic.com/v1/messages','https://generativelanguage.googleapis.com/v1beta/models/explicit-sponsored-gemini-model:generateContent'].includes(url));
@@ -333,3 +333,24 @@ for (const [body,expected] of [[{},'hosted_allowance'],[{byok:personalConnection
   assert.equal(result.status,200); assert.equal(result.row.nutrition_estimate.ai_billing,expected);
 }
 console.log('An active BYOK grant can explicitly select personal billing alongside Standard.');
+
+const anthropicDevice = {provider:'anthropic', model:'explicit-test-model', key:'synthetic-key-no-secret'};
+const liveDeviceOptions = {liveDeviceByok:'true', hostedConfigured:false, plan:'core', grant:dualGrant};
+r = await exercise({...liveDeviceOptions, body:{byok:anthropicDevice}});
+assert.equal(r.status,200);
+assert.equal(r.row.nutrition_estimate.ai_billing,'user_provider_account');
+assert.equal(r.row.nutrition_estimate.ai_provider,'anthropic');
+assert.equal(r.settlementRequests[0].requested_actual_cost_micros,0);
+for (const [changes, expected] of [
+  [{grant:null, body:{byok:anthropicDevice}},403],
+  [{enableByok:true,liveDeviceByok:'false',body:{byok:anthropicDevice}},503],
+  [{cloudEnabled:true,body:{byok:{storage:'cloud'}}},503]
+]) {
+  r = await exercise({...liveDeviceOptions,...changes});
+  assert.equal(r.status,expected);
+  assert.equal(r.providerCalls,0);
+}
+const onlyLive = name => name === 'ENABLE_LIVE_BYOK' ? 'true' : undefined;
+assert.equal(byokRequestsEnabled(onlyLive,{privateBeta:true}),false);
+assert.equal(byokRequestsEnabled(onlyLive,{privateBeta:false,storage:'cloud'}),false);
+console.log('Live device keys use the production switch, preserve membership and cloud/beta gates, and settle at zero Standard usage.');
