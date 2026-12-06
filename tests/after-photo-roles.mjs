@@ -126,3 +126,10 @@ for (const [proposed, confidence, expected] of [[null, 'low', ''], [0, 'low', ''
   assert.equal(getField('#leftover-overall-percent').value, expected);
 }
 console.log('Indeterminate comparisons require a portion; a confident estimate that nothing was eaten preserves a real zero.');
+
+const compareDraft = vm.runInNewContext('('+appSource.match(/^function matchesPortionDraft\([^]*?^}/m)[0]+')');
+const snapshot = JSON.stringify({calories:700, components:[{name:'Pizza',carbs_g:36}],after_photo_path:after});
+assert.equal(compareDraft(snapshot,{after_photo_path:after,components:[{carbs_g:36,name:'Pizza'}],calories:700}),true);
+assert.equal(compareDraft(snapshot,{after_photo_path:other,components:[{carbs_g:36,name:'Pizza'}],calories:700}),false);
+assert.equal(compareDraft('invalid',{}),false);
+console.log('Reopening a photo review tolerates JSONB key order while still detecting a different meal or image.');

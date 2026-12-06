@@ -2696,6 +2696,16 @@ function closeLeftoverAdjustment(preserveDraft = true, fromBack = false) {
   state.leftoverReturnFocus = null;
 }
 
+function matchesPortionDraft(snapshot, current) {
+  if (!snapshot || !current) return false;
+  if (snapshot === JSON.stringify(current)) return true;
+  // JSONB may return the same saved meal with its object keys in a different order.
+  const sortKeys = (_key, value) => value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value;
+  try { return JSON.stringify(JSON.parse(snapshot), sortKeys) === JSON.stringify(current, sortKeys); }
+  catch { return false; }
+}
+
 async function openLeftoverAdjustment(entry, trigger, existingPath = "") {
   if (!hasCurrentCoreMembership()) {
     toast("Second-photo portion correction requires an active membership.");
@@ -2732,7 +2742,7 @@ async function openLeftoverAdjustment(entry, trigger, existingPath = "") {
   }
   const draft = await mealDrafts.read(`leftover:${entry.id}`);
   if (session !== leftoverSession || state.leftoverPhoto || $("#leftover-adjustment").hidden) return;
-  if (draft && draft.originalEstimate === JSON.stringify(entry.nutrition_estimate)) {
+  if (draft && matchesPortionDraft(draft.originalEstimate, entry.nutrition_estimate)) {
     state.leftoverPhoto = draft.photo || null;
     selectedAfterPath = draft.selectedAfterPath || (state.leftoverPhoto ? "" : selectedAfterPath);
     leftoverAttempted = Boolean(draft.comparisonAttempted);
@@ -3756,6 +3766,7 @@ function saveQuickDraft() {
 function saveLeftoverDraft() {
   const entry = entryById(state.leftoverEntryId);
   if (!entry || $("#leftover-adjustment").hidden) return;
+  if (!state.leftoverPhoto && !state.leftoverAnalysis && !leftoverAttempted && !$("#leftover-context").value.trim()) return;
   void mealDrafts.save(`leftover:${entry.id}`, {
     originalEstimate: JSON.stringify(entry.nutrition_estimate),
     photo: state.leftoverPhoto, selectedAfterPath, comparisonAttempted: leftoverAttempted, context: $("#leftover-context").value,
