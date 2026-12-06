@@ -151,7 +151,7 @@ Deno.serve(async (request) => {
       event.type === "customer.subscription.updated" ||
       event.type === "customer.subscription.deleted"
     )) {
-      const subscription = event.data.object as Stripe.Subscription;
+      const subscription = await stripe.subscriptions.retrieve(event.data.object.id);
       const { data: existing, error: existingError } = await admin
         .from("subscriptions")
         .select("user_id,plan_key")

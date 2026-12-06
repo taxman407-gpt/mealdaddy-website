@@ -970,10 +970,16 @@ async function loadMembership() {
   const activeGrant = grant?.status === "active" && ["family","beta"].includes(grant.access_type);
   const license = licenseResult.data;
   const activeLicense = license?.status === "paid" && Date.parse(license.maintenance_paid_through) > Date.now();
-  const blockPurchase = license || activeGrant || ["trialing","active","past_due","unpaid","paused","incomplete"].includes(data?.status);
+  const paidMonthly = data && ["active","trialing"].includes(data.status);
+  const blockPurchase = license || (activeGrant && !paidMonthly) || ["past_due","unpaid","paused","incomplete"].includes(data?.status);
+  $("#founding-upgrade-info").hidden = !paidMonthly || Boolean(blockPurchase);
   document.querySelectorAll("button[data-founding-link]").forEach(button => { button.hidden = Boolean(blockPurchase); });
   if (blockPurchase) document.querySelector("[data-founding-availability]").textContent = "Your account already has a membership. Manage it in Account & Privacy.";
-  const paidMonthly = data && ["active","trialing"].includes(data.status);
+  if (paidMonthly && !blockPurchase) {
+    for (const button of document.querySelectorAll("button[data-founding-link]")) {
+      if (button.dataset.soldOut !== "true") button.textContent = button.dataset.plan === "core_lifetime" ? "Upgrade to Standard Lifetime" : "Upgrade to BYOK Lifetime";
+    }
+  }
   const primary = paidMonthly ? data.plan_key : activeLicense ? license.plan_key : activeGrant ? (grant.plan_key || "core") : null;
   hasAdditionalByok = primary === "core" && ((activeGrant && grant.plan_key === "byo") || (activeLicense && license.plan_key === "byo"));
   if (!paidMonthly && (activeLicense || activeGrant)) {

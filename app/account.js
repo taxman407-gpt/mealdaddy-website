@@ -542,13 +542,14 @@ async function loadMembership() {
     $("#membership-date-label").textContent = "Maintenance paid through";
     $("#membership-date").textContent = formatDate(license.maintenance_paid_through);
     $("#membership-status").textContent = stopped ? "Renewal off" : ["past_due","unpaid"].includes(renewal) ? "Payment needs attention" : "Lifetime license";
-    $("#membership-copy").textContent = stopped ? "Automatic maintenance is off." : renewal ? "Maintenance renews automatically at " + (standard ? "$60" : "$42") + " per year after the first three years." : "Your license includes three years of maintenance.";
-    $("#membership-explainer").textContent = "Turning off renewal preserves the remainder of your included or paid maintenance.";
+    $("#membership-copy").textContent = stopped ? "Automatic maintenance is off." : renewal ? "Maintenance renews automatically after the first three years. The current rate is " + (standard ? "$60" : "$42") + " per year." : "Your license includes three years of maintenance.";
+    $("#membership-explainer").textContent = "You have full access to every improvement we release for your plan during your included or paid maintenance period, with no extra upgrade fee. If operating costs rise, annual maintenance may increase. We’ll give you at least 60 days’ notice before a higher rate applies to your renewal. Turning off renewal preserves your remaining maintenance.";
     $("#billing-actions").hidden = !renewal;
     $("#cancel-membership").disabled = stopped;
     $("#cancel-membership").textContent = stopped ? "Renewal off" : "Turn off maintenance renewal";
     return;
   }
+  $("#lifetime-upgrade").hidden = Boolean(license) || !["active","trialing"].includes(data?.status);
   const currentStripeMembership = data && ["trialing", "active", "past_due", "unpaid"].includes(data.status);
   const familyGrant = !currentStripeMembership &&
     grantResult.data?.access_type === "family" &&

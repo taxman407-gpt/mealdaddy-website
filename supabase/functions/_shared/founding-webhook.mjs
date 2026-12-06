@@ -1,5 +1,7 @@
 import { checkPurchase, foundingPlans, purpose, renewalPeriod } from "./founding-billing.mjs";
 
+import { stopUpgradedMonthly, ownedMonthly, reconcileOverlappingRenewal } from "./monthly-upgrade.mjs";
+
 const id = value => typeof value === "string" ? value : value?.id;
 const date = seconds => new Date(seconds * 1000).toISOString();
 async function checked(query) {
@@ -70,14 +72,22 @@ export async function handleFoundingEvent(event,admin,stripe) {
       stripe.checkout.sessions.listLineItems(obj.id,{limit:3}),
       stripe.subscriptions.retrieve(id(obj.subscription)),stripe.invoices.retrieve(id(obj.invoice))
     ]);
-    checkPurchase(obj,quote,lines);
+    const paidAmount = checkPurchase(obj,quote,lines);
     if (!annual(sub) || sub.metadata.user_id !== quote.user_id || sub.metadata.lifetime_plan !== quote.plan_key ||
         id(obj.customer) !== id(sub.customer) || id(invoice.customer) !== id(sub.customer) ||
-        invoice.status !== "paid" || invoice.amount_paid !== quote.amount_cents || invoice.billing_reason !== "subscription_create") throw new Error("Founding payment identity mismatch");
+        invoice.status !== "paid" || invoice.amount_paid !== paidAmount || invoice.billing_reason !== "subscription_create") throw new Error("Founding payment identity mismatch");
     const intent = await paymentFor(stripe,invoice);
-    await checked(admin.rpc("record_lifetime_payment",{requested_user_id:quote.user_id,requested_session_id:obj.id,requested_payment_intent_id:intent,requested_plan_key:quote.plan_key,requested_kind:"purchase",requested_amount_cents:quote.amount_cents,requested_paid_at:date(sub.start_date)}));
+    await checked(admin.rpc("record_lifetime_payment",{requested_user_id:quote.user_id,requested_session_id:obj.id,requested_payment_intent_id:intent,requested_plan_key:quote.plan_key,requested_kind:"purchase",requested_amount_cents:paidAmount,requested_paid_at:date(sub.start_date)}));
     await checked(admin.from("lifetime_licenses").update({maintenance_subscription_id:sub.id,maintenance_customer_id:id(sub.customer),...renewalState(sub)}).eq("user_id",quote.user_id).eq("plan_key",quote.plan_key));
+    const oldMonthly = await stopUpgradedMonthly(stripe,admin,quote,sub.id);
     await checked(admin.from("stripe_checkout_sessions").update({status:"complete",stripe_customer_id:id(sub.customer),stripe_subscription_id:sub.id}).eq("checkout_session_id",obj.id).eq("user_id",quote.user_id));
+    if (oldMonthly && Date.parse(quote.upgrade_period_end) <= Date.now()) {
+      const since = Math.floor(Date.parse(quote.upgrade_period_end)/1000) - 86400;
+      const paidAt = invoice.status_transitions?.paid_at || sub.start_date;
+      for await (const bill of stripe.invoices.list({subscription:oldMonthly.id,status:"paid",created:{gte:since},limit:100})) {
+        await reconcileOverlappingRenewal(stripe,bill,oldMonthly,quote,paidAt);
+      }
+    }
     await reconcileRefund(admin,stripe,intent);
     return true;
   }
@@ -90,7 +100,18 @@ export async function handleFoundingEvent(event,admin,stripe) {
     const sid = id(obj.parent?.subscription_details?.subscription || obj.subscription);
     if (!sid || obj.billing_reason === "subscription_create") return true;
     const sub = await stripe.subscriptions.retrieve(sid);
-    if (!annual(sub)) return true;
+    if (!annual(sub)) {
+      if (event.type !== "invoice.paid" || obj.billing_reason !== "subscription_cycle" || !obj.amount_paid) return true;
+      // An overlapping renewal can settle after cancellation, with a separate webhook.
+      const quote = await checked(admin.from("lifetime_checkout_quotes").select("*,stripe_checkout_sessions!inner(status)")
+        .eq("upgrade_subscription_id",sid).eq("stripe_checkout_sessions.status","complete").maybeSingle());
+      if (!quote || !ownedMonthly(sub,quote.user_id,quote.upgrade_customer_id,sid)) return true;
+      const checkout = await stripe.checkout.sessions.retrieve(quote.checkout_session_id);
+      const original = await stripe.invoices.retrieve(id(checkout.invoice));
+      const bill = await stripe.invoices.retrieve(obj.id);
+      await reconcileOverlappingRenewal(stripe,bill,sub,quote,original.status_transitions.paid_at);
+      return true;
+    }
     await checked(admin.from("lifetime_licenses").update(renewalState(sub)).eq("maintenance_subscription_id",sid));
     if (event.type !== "invoice.paid") return true;
     const invoice = await stripe.invoices.retrieve(obj.id);

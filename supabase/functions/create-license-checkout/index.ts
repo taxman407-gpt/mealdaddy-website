@@ -4,6 +4,8 @@ import { requireAdultEligibility } from "../_shared/adult-eligibility.mjs";
 import { requireConditionalMfa } from "../_shared/conditional-mfa.ts";
 import { foundingCheckout, foundingPlans } from "../_shared/founding-billing.mjs";
 
+import { monthlyUpgradeQuote, UpgradeUnavailable } from "../_shared/monthly-upgrade.mjs";
+
 const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, x-client-info, apikey, content-type", "access-control-allow-methods": "GET, POST, OPTIONS", "content-type": "application/json", "cache-control": "no-store" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status, headers});
 
@@ -32,12 +34,13 @@ Deno.serve(async request => {
     if (plan === "byo" && Deno.env.get("ENABLE_LIVE_BYOK") !== "true") return json({error:"BYOK enrollment is unavailable."},503);
     const [license, sub, grant, sessions] = await Promise.all([
       admin.from("lifetime_licenses").select("status").eq("user_id",user.id).maybeSingle(),
-      admin.from("subscriptions").select("status").eq("user_id",user.id).maybeSingle(),
+      admin.from("subscriptions").select("status,stripe_subscription_id,stripe_customer_id").eq("user_id",user.id).maybeSingle(),
       admin.from("complimentary_access_grants").select("status").eq("user_id",user.id).maybeSingle(),
       admin.from("stripe_checkout_sessions").select("checkout_session_id").eq("user_id",user.id).eq("status","open")
     ]);
     if ([license,sub,grant,sessions].some(result=>result.error)) throw new Error("Membership lookup failed");
-    if (license.data || grant.data?.status === "active" || ["active","incomplete","trialing","paused","unpaid","past_due"].includes(sub.data?.status)) {
+    const monthly = ["active","trialing"].includes(sub.data?.status);
+    if (license.data || (!monthly && grant.data?.status === "active") || ["incomplete","paused","unpaid","past_due"].includes(sub.data?.status)) {
       return json({error:"You already have a membership. Review it in Account & Privacy before purchasing a lifetime plan."},409);
     }
     if (pool.soldOut) return json({error:"Both founding plans are sold out."},409);
@@ -58,11 +61,17 @@ Deno.serve(async request => {
       return json({error:"Another checkout is open. Complete that checkout or wait for its reservation to expire."},409);
     }
     const origin = request.headers.get("origin") === "https://mealdaddy.ai" ? "https://mealdaddy.ai" : "https://www.mealdaddy.ai";
-    const session = await stripe.checkout.sessions.create(foundingCheckout(plan,user,origin));
+    const now = new Date();
+    const upgrade = monthly ? await monthlyUpgradeQuote(stripe,sub.data,user.id,Math.floor(now.getTime()/1000)) : null;
+    const session = await stripe.checkout.sessions.create(foundingCheckout(plan,user,origin,now,upgrade));
     try {
       const {error:tracking} = await admin.from("stripe_checkout_sessions").insert({checkout_session_id:session.id,user_id:user.id,status:"open",is_founding:true});
       if (tracking) throw tracking;
-      const {error} = await admin.from("lifetime_checkout_quotes").insert({checkout_session_id:session.id,user_id:user.id,plan_key:plan,kind:"purchase",price_id:foundingPlans[plan].price,amount_cents:foundingPlans[plan].fee});
+      const {error} = await admin.from("lifetime_checkout_quotes").insert({checkout_session_id:session.id,user_id:user.id,plan_key:plan,kind:"purchase",price_id:foundingPlans[plan].price,amount_cents:foundingPlans[plan].fee,
+        ...(upgrade ? {
+          upgrade_subscription_id:upgrade.subscriptionId,upgrade_customer_id:upgrade.customerId,
+          upgrade_invoice_id:upgrade.invoiceId,upgrade_period_end:new Date(upgrade.periodEnd*1000).toISOString(),upgrade_credit_cents:upgrade.credit
+        } : {})});
       if (error) throw error;
     } catch (error) {
       await stripe.checkout.sessions.expire(session.id);
@@ -72,6 +81,7 @@ Deno.serve(async request => {
     }
     return json({url:session.url});
   } catch (error) {
+    if (error instanceof UpgradeUnavailable) return json({error:error.message},409);
     console.error("Founding checkout",error?.code || error?.type || "service error");
     return json({error:"Lifetime checkout could not be opened. Please try again."},502);
   }

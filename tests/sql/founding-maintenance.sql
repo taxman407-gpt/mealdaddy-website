@@ -13,6 +13,7 @@ create table public.lifetime_licenses(user_id text primary key,plan_key text,sta
 create table public.lifetime_payments(checkout_session_id text primary key,payment_intent_id text unique,user_id text,plan_key text,kind text,amount_cents bigint,paid_at timestamptz,prior_access_through timestamptz,access_through timestamptz,status text default 'paid');
 \ir ../../supabase/patches/shared_founding_license_pool.sql
 \ir ../../supabase/patches/founding_automatic_maintenance.sql
+\ir ../../supabase/patches/founding_monthly_upgrade_credit.sql
 create trigger reserve before insert or update on public.lifetime_checkout_quotes for each row execute function app_private.hold_founding_license();
 create trigger reconcile after insert or update on public.lifetime_payments for each row execute function app_private.update_founding_purchase();
 create trigger release_slot after update on public.stripe_checkout_sessions for each row execute function app_private.release_founding_checkout();
@@ -25,7 +26,8 @@ do $$ begin
 end $$;
 update public.stripe_checkout_sessions set status='expired' where checkout_session_id='last';
 insert into public.stripe_checkout_sessions values('paid','tester','open',true);
-insert into public.lifetime_checkout_quotes values('paid','tester','byo','purchase',25000,'price');
+insert into public.lifetime_checkout_quotes(checkout_session_id,user_id,plan_key,kind,amount_cents,price_id,upgrade_subscription_id,upgrade_customer_id,upgrade_invoice_id,upgrade_period_end,upgrade_credit_cents)
+ values('paid','tester','byo','purchase',25000,'price','sub_old','customer','monthly_invoice','2027-01-01',500);
 insert into public.lifetime_payments(checkout_session_id,kind,status,plan_key) values('paid','purchase','paid','byo');
 insert into public.lifetime_licenses(user_id,plan_key,status,purchased_at,maintenance_paid_through,maintenance_subscription_id) values('tester','byo','paid','2026-12-06','2029-12-06','sub');
 do $$ begin
