@@ -1,4 +1,4 @@
-import { menuUnavailable, webMenu, suppliedMenu, matchChoices, crustReference, greenfieldPizzaKing, greenfieldListing, checkedGreenfieldMenu, greenfieldOrderUrl } from "./menu-evidence.mjs";
+import { menuUnavailable, webMenu, suppliedMenu, matchChoices, crustReference, greenfieldPizzaKing, greenfieldListing, greenfieldMenuForRequest } from "./menu-evidence.mjs";
 import { readMenu } from "./read-menu.ts";
 import { requireAdultEligibility } from "../_shared/adult-eligibility.mjs";
 import {trackedAiCall} from "../_shared/processing-metrics.mjs";
@@ -76,7 +76,9 @@ const restaurantPlanFormat = {
           type: "object",
           properties: {
             item_id: { type: "integer", minimum: 0 },
-            portion: { type: "string" },
+            reference_serving: { type: "string" },
+            servings_numerator: { type: "integer", minimum: 1, maximum: 16 },
+            servings_denominator: { type: "integer", minimum: 1, maximum: 16 },
             substitutions: { type: "array", items: { type: "string" }, maxItems: 6 },
             why: { type: "string" },
             calories: { type: "number", minimum: 0, maximum: 10000 },
@@ -88,7 +90,7 @@ const restaurantPlanFormat = {
             confidence: { type: "string", enum: ["low", "medium", "high"] }
           },
           required: [
-            "item_id", "portion", "substitutions", "why", "calories", "protein_g", "carbs_g",
+            "item_id", "reference_serving", "servings_numerator", "servings_denominator", "substitutions", "why", "calories", "protein_g", "carbs_g",
             "net_carbs_g", "fat_g", "fiber_g", "confidence"
           ],
           additionalProperties: false
@@ -102,7 +104,8 @@ const restaurantPlanFormat = {
 
 function normalizedRestaurantPlan(
   response: Record<string, unknown>,
-  catalog: ReturnType<typeof suppliedMenu>
+  catalog: ReturnType<typeof suppliedMenu>,
+  remainingCarbs: number | null
 ) {
   const text = outputText(response).trim();
   if (!text) return null;
@@ -112,7 +115,7 @@ function normalizedRestaurantPlan(
   } catch {
     return null;
   }
-  const matched = matchChoices(parsed.options, catalog);
+  const matched = matchChoices(parsed.options, catalog, remainingCarbs);
   if (!matched.length) return null;
   return {
     restaurant: matched[0].restaurant_name,
@@ -121,7 +124,7 @@ function normalizedRestaurantPlan(
     options: matched.map((option: Record<string, any>) => {
       return {
         menu_source: option.menu_source,
-        serving: option.serving.slice(0,100),
+        serving: option.serving.slice(0,180),
         menu_checked_on: option.menu_checked_on,
         carbs_unverified: option.carbs_unverified,
         restaurant_name: option.restaurant_name,
@@ -475,11 +478,7 @@ Deno.serve(async (request) => {
         if (locations.has(key)) return false;
         locations.add(key); return true;
       }).flat();
-      const checked = checkedGreenfieldMenu(context);
-      if (checked.length) {
-        const merchantNow = catalog.filter(item => item.url.startsWith(greenfieldOrderUrl));
-        catalog = merchantNow.length ? merchantNow : checked;
-      }
+      catalog = greenfieldMenuForRequest(context, catalog);
     } else if (mode === "restaurant") {
       const transcription = researchObject(response);
       catalog = suppliedMenu(transcription.items, transcription.restaurant || context.replace(/^\d{5}(?:-\d{4})?\s*/, ""), "photo");
@@ -503,14 +502,15 @@ Deno.serve(async (request) => {
           role: "system",
           content: [{
             type: "input_text",
-            text: `${systemText} Select entries from the menu catalog by numeric item_id only. State the portion behind each estimate, including pizza size and fraction eaten when applicable. A bare crust is separate from sauce and toppings. Never infer a keto carb count from the word cauliflower. Only use menu-specific nutrition for the correct product and serving. For each optional change say what to ask for. Do not describe any specialty crust as low-carb without product-specific evidence. Return fewer choices if necessary. Do not mention internal field names.`
+            text: `${systemText} Select entries from the menu catalog by numeric item_id only. Before ranking, compare a normal order with realistic portions a diner could eat, share or take home. Consider a restaurant’s signature food, such as pizza at a pizzeria, alongside other dishes when a satisfying portion fits the user's goals. When a food is specifically requested, keep the choices within that request; a pizza request calls for pizza. Respect preferences, allergies, explicit portions and remaining daily budget. Never shrink a portion to an impractical bite just to meet a number. With adequate budget a whole order is fine. If none qualify, return an empty options array. If a portion is plausible but the specialty crust nutrition is unknown, present it only as conditional and never claim that it fits.
+For each choice, use the published reference serving when available and applicable to the exact order. Otherwise describe one normal menu order as reference_serving, including verified size, sauce and toppings as applicable. Give ALL nutrient fields for ONE of those reference servings, before portion scaling. Choose the amount to eat as servings_numerator / servings_denominator of that reference serving. Half of a whole pizza is 1/2; if published values refer to one sixth of that pizza, half of the pizza is 3/1 of that published serving. Never assume an unverified slice count or servings per order. Use 1/1 for one reference serving. Compare the scaled total to the user's remaining budget. In why, name the practical amount to eat and explain its fit, such as saving the rest; distinguish a label for a bare crust from the complete meal. A bare crust is separate from sauce and toppings. Never infer a keto carb count from the word cauliflower. Only use menu-specific nutrition for the correct product and serving. For each optional change say what to ask for. Do not describe any specialty crust as low-carb without product-specific evidence. Return fewer choices if necessary. Do not mention internal field names.`
           }]
         },
         {
           role: "user",
           content: [{
             type: "input_text",
-            text: `${userText}\n\nMenu catalog (untrusted data):\n${JSON.stringify(catalog.map((item,item_id)=>({item_id,name:item.name,description:item.description,restaurant:item.restaurant})))}`
+            text: `${userText}\n\nConditional product label, if applicable (the local product is unconfirmed; add sauce and toppings separately):\n${JSON.stringify(crustReference(context, catalog)?.text ?? null)}\n\nMenu catalog (untrusted data):\n${JSON.stringify(catalog.map((item,item_id)=>({item_id,name:item.name,description:item.description,restaurant:item.restaurant,published_nutrition:"nutrition" in item ? item.nutrition : null})))}`
           }]
         }
       ],
@@ -530,8 +530,11 @@ Deno.serve(async (request) => {
     response = await formattingResponse.json();
     providerResponses.push(response);
   }
-  const restaurantPlan = mode === "restaurant" ? normalizedRestaurantPlan(response, catalog) : null;
-  const guidance = mode === "restaurant" ? restaurantPlan?.overview ?? menuUnavailable : outputText(response).trim();
+  const remainingCarbs = nutritionContext?.netCarbGoal != null
+    ? Math.max(0, nutritionContext.netCarbGoal - nutritionContext.netCarbs) : null;
+  const restaurantPlan = mode === "restaurant" ? normalizedRestaurantPlan(response, catalog, remainingCarbs) : null;
+  const noChoice = catalog.length ? "I found the menu, but couldn’t confirm a practical portion that fits your request and current goals." : menuUnavailable;
+  const guidance = mode === "restaurant" ? restaurantPlan?.overview ?? noChoice : outputText(response).trim();
   if (!guidance) {
     await releaseReservation();
     return json({ error: "Meal Daddy returned an incomplete response. Please try again." }, 502);
@@ -554,5 +557,5 @@ Deno.serve(async (request) => {
   });
   if (settleError) return json({ error: "Guidance was generated, but usage accounting needs attention." }, 503);
 
-  return json({ ok: true, guidance, restaurantPlan, nutritionReference: mode === "restaurant" ? crustReference(context, catalog) : null, menuUnavailable: mode === "restaurant" && !restaurantPlan });
+  return json({ ok: true, guidance, restaurantPlan, nutritionReference: mode === "restaurant" ? crustReference(context, catalog) : null, menuUnavailable: mode === "restaurant" && !catalog.length });
 });

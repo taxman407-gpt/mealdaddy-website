@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {webMenu, suppliedMenu, matchChoices, checkedGreenfieldMenu, crustReference} from "../supabase/functions/coach-action/menu-evidence.mjs";
+import {webMenu, suppliedMenu, matchChoices, checkedGreenfieldMenu, greenfieldMenuForRequest, crustReference} from "../supabase/functions/coach-action/menu-evidence.mjs";
 import {mealPhotoControls} from "../app/meal-photos.js";
 
 const branch = {name:"Pizza King",address:"237 W Main St, Greenfield, IN 46140",url:"https://example.com/greenfield/menu"};
@@ -39,3 +39,32 @@ assert.equal(matchChoices([{item_id:crust,portion:"1 pizza"}],gf)[0].carbs_unver
 assert.match(crustReference("46140 Pizza King",gf).text,/72 g net per whole bare crust/);
 assert.deepEqual(checkedGreenfieldMenu("46140 Pizza King",Date.parse("2026-12-14")),[]);
 assert.deepEqual(checkedGreenfieldMenu("Pizza King Delphi",Date.parse("2026-12-06")),[]);
+
+const now = Date.parse("2026-12-06T18:00Z");
+assert.ok(greenfieldMenuForRequest("Pizza King", [gf[0]], now).some(i => i.name.includes("Cauliflower Crust")));
+assert.deepEqual(greenfieldMenuForRequest("46140 Pizza King", [gf[1]], now), [gf[1]]);
+assert.deepEqual(greenfieldMenuForRequest("Pizza King", [gf[0]], Date.parse("2026-12-14")), [gf[0]]);
+const base = { calories: 800, protein_g: 32, carbs_g: 64, net_carbs_g: 56, fat_g: 38, fiber_g: 8 };
+const half = { ...base, item_id: 0, reference_serving: "one 10-inch pizza with cheese and sauce",
+  servings_numerator: 1, servings_denominator: 2, substitutions: [] };
+const [estimated] = matchChoices([half], items, 28);
+assert.equal(estimated.serving, "Half of one 10-inch pizza with cheese and sauce");
+for (const [key,value] of Object.entries(base)) assert.equal(estimated[key], value / 2);
+assert.deepEqual(matchChoices([half], items, 27), []);
+assert.deepEqual(matchChoices([{...half, servings_denominator: 0}], items), []);
+const perSlice = [{ ...items[0], name: "Pizza", nutrition: { ...base, calories: 110, carbs_g: 13,
+  net_carbs_g: 12, fiber_g: 1, serving: "1/6 of a pizza" } }];
+const [threeSlices] = matchChoices([{...half, servings_numerator: 3, servings_denominator: 1}], perSlice, 36);
+assert.equal(threeSlices.serving, "3 × 1/6 of a pizza");
+assert.equal(threeSlices.net_carbs_g, 36);
+assert.equal(threeSlices.evidence_type, "restaurant_published");
+const [whole] = matchChoices([{...half, servings_denominator: 1}], items, null);
+assert.equal(whole.net_carbs_g, 56);
+const [quarter] = matchChoices([{...half, servings_denominator: 4}], items, 14);
+assert.equal(quarter.net_carbs_g, 14);
+const [modified] = matchChoices([{...half, substitutions: ["Ask about light sauce"]}], perSlice);
+assert.equal(modified.net_carbs_g, 28);
+assert.equal(modified.evidence_type, "restaurant_estimate");
+const [uncertain] = matchChoices([{...half, item_id: crust}], gf, 25);
+assert.equal(uncertain.carbs_unverified, true);
+assert.match(uncertain.why, /unconfirmed/);

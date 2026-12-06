@@ -68,7 +68,30 @@ export function suppliedMenu(names, restaurant, source) {
     .slice(0,100).map(name=>({name, restaurant: clean(restaurant).slice(0,160) || "Restaurant", address:"", url:"", source, description:""}));
 }
 
-export function matchChoices(options, catalog) {
+const nutrientKeys = ["calories", "protein_g", "carbs_g", "net_carbs_g", "fat_g", "fiber_g"];
+
+// The source amounts describe one reference serving. Apply the share once, including
+// when the restaurant publishes nutrition per slice rather than per whole pizza.
+function restaurantPortion(option, published) {
+  const numerator = option.servings_numerator ?? 1;
+  const denominator = option.servings_denominator ?? 1;
+  if (![numerator, denominator].every(n => Number.isInteger(n) && n >= 1 && n <= 16)) return null;
+  const factor = numerator / denominator;
+  const source = published || option;
+  const basis = clean(published?.serving || option.reference_serving || option.portion || "one order");
+  const fraction = numerator + "/" + denominator;
+  const common = { "1/2": "Half", "1/3": "One third", "1/4": "One quarter", "2/3": "Two thirds", "3/4": "Three quarters" };
+  const serving = factor === 1 ? basis : factor < 1
+    ? (common[fraction] || fraction) + " of " + basis
+    : (denominator === 1 ? numerator : fraction) + " × " + basis;
+  const amounts = {};
+  for (const key of nutrientKeys) {
+    if (Number.isFinite(source[key])) amounts[key] = Math.round(source[key] * factor * 10) / 10;
+  }
+  return { serving, amounts, netCarbs: source.net_carbs_g * factor };
+}
+
+export function matchChoices(options, catalog, remainingCarbs = null) {
   const used = new Set(), choices = [];
   for (const option of Array.isArray(options) ? options : []) {
     if (!Number.isInteger(option?.item_id)) continue;
@@ -76,11 +99,15 @@ export function matchChoices(options, catalog) {
     if (!item) continue;
     const key = [item.restaurant, item.address, item.name].map(words).join("|");
     if (used.has(key)) continue;
-    used.add(key);
-    const published = item.nutrition && !option.substitutions?.length;
+    const published = option.substitutions?.length ? null : item.nutrition;
+    const portion = restaurantPortion(option, published);
+    if (!portion) continue;
     const uncertainCrust = !published && /(?:cauliflower|keto|low[- ]carb|gluten[- ]free)/i.test([item.name, item.description, ...(option.substitutions || [])].join(" ")) &&
       /(?:pizza|crust|flatbread)/i.test([item.name, item.description, ...(option.substitutions || [])].join(" "));
-    choices.push({...option, ...(published ? item.nutrition : {}), menu_checked_on:item.checked || "", serving:published ? item.nutrition.serving : String(option.portion || "one order"),
+    if (!uncertainCrust && Number.isFinite(remainingCarbs) && portion.netCarbs > remainingCarbs) continue;
+    used.add(key);
+    choices.push({...option, ...portion.amounts, menu_checked_on:item.checked || "", serving:portion.serving,
+      why: uncertainCrust ? "This is a portion to consider. The crust nutrition at this location is unconfirmed, and sauce and toppings also count. Check those values before counting this pizza toward a carb target." : option.why,
       carbs_unverified:uncertainCrust, title:item.name, order:item.name, restaurant_name:item.restaurant, address:item.address,
       source_url:item.url, menu_source:item.source, evidence_type:published ? "restaurant_published" : "restaurant_estimate"});
     if (choices.length === 3) break;
@@ -105,8 +132,23 @@ export function checkedGreenfieldMenu(context, now = Date.now()) {
   return items;
 }
 
+// The ordering page may expose the pizza and its selectable crust on different screens.
+export function greenfieldMenuForRequest(context, catalog, now = Date.now()) {
+  const onlyGreenfield = catalog.length > 0 && catalog.every(item =>
+    words(item.restaurant) === "pizza king" && addressWords(item.address) === addressWords(greenfieldListing.address));
+  const checked = checkedGreenfieldMenu(onlyGreenfield ? "46140 Pizza King" : context, now);
+  if (!checked.length) return catalog;
+  const merchant = catalog.filter(item => item.url.startsWith(greenfieldOrderUrl));
+  if (!merchant.length) return checked;
+  const modifier = checked.find(item => item.name.includes("Cauliflower Crust"));
+  const hasBase = merchant.some(item => words(item.name) === "create your own pizza");
+  const hasModifier = merchant.some(item => /cauliflower/i.test(item.name));
+  return hasBase && modifier && !hasModifier ? [...merchant, modifier] : merchant;
+}
+
 export function crustReference(context, catalog) {
-  if (!greenfieldPizzaKing(context) || !(/cauliflower/i.test(context) || catalog.some(item=>/cauliflower/i.test(item.name)))) return null;
+  const merchantCrust = catalog.some(item => item.url.startsWith(greenfieldOrderUrl) && /cauliflower/i.test(item.name));
+  if (!merchantCrust && !(greenfieldPizzaKing(context) && /cauliflower/i.test(context))) return null;
   return {url:"https://www.pizzaking.com/docs/Cauliflower-Crust-Nutritional-Information-1-1.pdf",
     label:"Pizza King’s 10-inch cauliflower crust label",
     text:"The published label for crust GF-SGCP10-24 lists 13 g total carbs and 1 g fiber per ⅙ crust. That is about 12 g net per serving and 72 g net per whole bare crust. Sauce and toppings are additional. The crust used at this location has not been confirmed."};
