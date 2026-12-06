@@ -10,7 +10,7 @@ const state = { membershipPlan: 'core' };
 let connection;
 let sent;
 function control(id) {
-  if (!controls.has(id)) controls.set(id, { value: '', addEventListener(name, fn) { this[name] = fn; } });
+  if (!controls.has(id)) controls.set(id, { value: '', focus() { this.focused = true; }, addEventListener(name, fn) { this[name] = fn; } });
   return controls.get(id);
 }
 const context = vm.createContext({
@@ -42,6 +42,13 @@ for (const provider of ['openai', 'anthropic', 'gemini']) {
   control('#byok-key').value = 'synthetic-member-key';
   await control('#byok-settings-form').submit({ preventDefault() {}, currentTarget: { querySelector() { return {}; } } });
   assert.equal(control('#byok-key').value, '');
+  assert.equal(control('#byok-settings-form').hidden, true);
+  assert.equal(control('#byok-status').focused, true);
+  assert.match(control('#byok-status').textContent, /API key saved for this tab/);
+  assert.ok(control('#byok-status').textContent.includes('chosen-model'));
+  assert.ok(!control('#byok-status').textContent.includes('synthetic-member-key'));
+  await control('#byok-edit').click();
+  assert.equal(control('#byok-settings-form').hidden, false);
   await request();
   assert.equal(sent.byok.provider, provider);
   const route = await resolveAiConnection({ admin, userId: 'fixture', byokInput: sent.byok, env: () => 'true' });
@@ -50,6 +57,17 @@ for (const provider of ['openai', 'anthropic', 'gemini']) {
   assert.equal(route.cost(50_000), 0);
   assert.equal(route.monthlyLimit(500_000), 3_000_000);
 }
+await control('#byok-hosted').click();
+assert.equal(control('#byok-reuse').hidden, false);
+await control('#byok-reuse').click();
+assert.equal(control('#byok-entries').hidden, false);
+assert.match(control('#byok-status').textContent, /Google Gemini is selected/);
+await control('#byok-edit').click();
+control('#byok-model').value = 'Invalid ID';
+await control('#byok-settings-form').submit({ preventDefault() {}, currentTarget: { querySelector() { return {}; } } });
+assert.equal(control('#byok-settings-form').hidden, false);
+assert.equal(control('#byok-error').hidden, false);
+assert.match(control('#byok-error').textContent, /model ID/);
 await control('#byok-remove').click();
 sent = null;
 assert.equal((await request()).error.code, 'AI_CONNECTION_REQUIRED');

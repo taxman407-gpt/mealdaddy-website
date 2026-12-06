@@ -393,50 +393,113 @@ async function prepareMemberAiConnection() {
   return credentials;
 }
 
-async function showProviderConnection() {
+function showConnectionError(message) {
+  const error = $("#byok-error");
+  error.textContent = message;
+  error.hidden = !message;
+}
+
+async function showProviderConnection(confirmation = "") {
   const eligible = state.membershipPlan === "byo" || hasAdditionalByok;
   $("#provider-settings").hidden = !eligible;
   if (!eligible) return;
-  $("#byok-hosted").hidden = !hasAdditionalByok;
-  try {
-    const connection = await byokVault.read();
-    if (connection) {
-      $("#byok-provider").value = connection.provider;
-      $("#byok-model").value = connection.model;
-    }
-    $("#byok-status").textContent = !personalRouteSelected() ? "Your Standard allowance is selected."
-      : connection ? `Personal connection selected · ${connection.provider}, ${connection.model}.` : "Enter your personal provider key to run an estimate.";
-  } catch { $("#byok-status").textContent = "This browser could not read the saved connection."; }
+  const connection = await byokVault.read();
+  const personal = personalRouteSelected();
+  const providerNames = {openai:"OpenAI", anthropic:"Anthropic", gemini:"Google Gemini"};
+  const providerName = connection && providerNames[connection.provider];
+  const form = $("#byok-settings-form");
+  form.hidden = Boolean(connection);
+  $("#byok-edit").hidden = !connection;
+  $("#byok-remove").hidden = !connection;
+  $("#byok-reuse").hidden = !connection || personal;
+  $("#byok-entries").hidden = !connection || !personal;
+  $("#byok-hosted").hidden = !hasAdditionalByok || !personal;
+  if (connection) {
+    $("#byok-provider").value = connection.provider;
+    $("#byok-model").value = connection.model;
+    $("#byok-reuse").textContent = `Use saved ${providerName} key`;
+  }
+  const selected = !personal ? "Your Standard allowance is selected."
+    : connection ? `${providerName} is selected for meal estimates with ${connection.model}.`
+    : "Enter your provider key to run an estimate.";
+  const status = $("#byok-status");
+  status.textContent = confirmation ? `${confirmation} ${selected}` : selected;
+  showConnectionError("");
+  if (confirmation) status.focus();
 }
 
+async function loadProviderPanel() {
+  try { await showProviderConnection(); }
+  catch {
+    $("#byok-settings-form").hidden = false;
+    $("#byok-status").textContent = "This browser could not read the saved connection.";
+    $("#byok-remove").hidden = false;
+    $("#byok-hosted").hidden = !hasAdditionalByok;
+  }
+}
+
+$("#byok-edit").addEventListener("click", () => {
+  $("#byok-settings-form").hidden = false;
+  $("#byok-edit").hidden = true;
+  $("#byok-provider").focus();
+});
+$("#byok-settings-form").addEventListener("input", () => showConnectionError(""));
+$("#byok-settings-form").addEventListener("invalid", event => {
+  if (event.target !== event.currentTarget.querySelector("input:invalid, select:invalid")) return;
+  const message = event.target.id === "byok-model" ? "Enter the model ID from your provider account."
+    : "Enter your provider API key to save the connection.";
+  showConnectionError(message);
+}, true);
 $("#byok-settings-form").addEventListener("submit", async event => {
   event.preventDefault();
   const button = event.currentTarget.querySelector('button[type="submit"]');
   if (button.disabled) return;
   button.disabled = true;
+  button.textContent = "Saving…";
+  showConnectionError("");
   try {
     const credentials = {provider:$("#byok-provider").value, model:$("#byok-model").value.trim(), key:$("#byok-key").value.trim()};
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,119}$/.test(credentials.model) || /\s/.test(credentials.key) || credentials.key.length < 12) {
-      throw new Error("Check the model ID and API key from your provider account.");
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,119}$/.test(credentials.model) || /^(sk-|AIza)/.test(credentials.model)) {
+      $("#byok-model").focus();
+      throw new Error("Enter the model ID shown in your provider account.");
     }
-    await byokVault.save(credentials, {remember:$("#byok-remember").checked});
+    if (/\s/.test(credentials.key) || credentials.key.length < 12) {
+      $("#byok-key").focus();
+      throw new Error("Check that you copied the complete API key.");
+    }
+    const remember = $("#byok-remember").checked;
+    await byokVault.save(credentials, {remember});
     if (hasAdditionalByok) localStorage.setItem(personalRouteKey, "personal");
     $("#byok-key").value = "";
-    await showProviderConnection();
-  } catch (error) { $("#byok-status").textContent = error.message || "The connection could not be saved."; }
-  finally { button.disabled = false; }
+    await showProviderConnection(remember ? "API key saved on this device." : "API key saved for this tab until you reload or close it.");
+  } catch (error) {
+    showConnectionError(error.message || "The connection could not be saved.");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Use my API key";
+  }
+});
+$("#byok-reuse").addEventListener("click", async () => {
+  try {
+    if (!hasAdditionalByok || !(await byokVault.read())) return;
+    localStorage.setItem(personalRouteKey, "personal");
+    await showProviderConnection("Saved key selected.");
+  } catch { $("#byok-status").textContent = "The saved key could not be selected in this browser."; }
 });
 $("#byok-remove").addEventListener("click", async () => {
   try {
     await byokVault.remove();
     $("#byok-key").value = ""; $("#byok-model").value = "";
-    await showProviderConnection();
+    await showProviderConnection("API key removed.");
   } catch { $("#byok-status").textContent = "The key could not be removed from this browser."; }
 });
 $("#byok-hosted").addEventListener("click", async () => {
-  if (!hasAdditionalByok) return;
-  localStorage.removeItem(personalRouteKey);
-  await showProviderConnection();
+  try {
+    if (!hasAdditionalByok) return;
+    localStorage.removeItem(personalRouteKey);
+    $("#byok-key").value = "";
+    await showProviderConnection("Selection saved.");
+  } catch { $("#byok-status").textContent = "The Standard allowance could not be selected in this browser."; }
 });
 
 async function invokeMemberAi(functionName, options = {}) {
@@ -920,7 +983,7 @@ async function loadMembership() {
     $("#subscription-title").textContent = activeLicense ? `${primary === "byo" ? "BYOK" : "Standard"} Lifetime` : grant.access_type === "family" ? "Complimentary Family Access" : "Complimentary Beta Access";
     $("#subscription-copy").textContent = activeLicense ? `Maintenance through ${new Date(license.maintenance_paid_through).toLocaleDateString()}.` : primary === "byo" ? "Your BYOK access is complimentary. Your provider bills API usage separately." : "Your Meal Daddy Core access is complimentary. No payment method or monthly fee is connected to this access.";
     $("#billing-status").textContent = activeLicense ? "Lifetime access active" : "Complimentary access active";
-    await showProviderConnection();
+    await loadProviderPanel();
     return;
   }
   state.membershipPlan = data?.plan_key || null;
@@ -943,7 +1006,7 @@ async function loadMembership() {
   $("#plan-options").hidden = true;
   $("#trial-note").hidden = true;
   $("#subscription-title").textContent = planName;
-  await showProviderConnection();
+  await loadProviderPanel();
 
   if (data.status === "trialing" && data.trial_ends_at) {
     const trialEnd = new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric", year: "numeric" }).format(new Date(data.trial_ends_at));
