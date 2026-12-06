@@ -4008,6 +4008,12 @@ try {
     toast("Welcome to Meal Daddy.");
   } else if (checkoutResult === "cancelled") {
     $("#billing-status").textContent = "Checkout was cancelled. No new subscription was started.";
+    if (query.has("upgradeReturn")) {
+      const {data,error} = await invokeAuthenticated("create-license-checkout",{body:{action:"cancelUpgrade",returnKey:query.get("upgradeReturn")}});
+      if (error) $("#billing-status").textContent = "We could not confirm the checkout status. Review your membership before trying again.";
+      else if (data?.processing) $("#billing-status").textContent = "Your payment is processing. Membership status will update shortly.";
+      query.delete("upgradeReturn");
+    }
   }
   if (checkoutResult) {
     query.delete("checkout");

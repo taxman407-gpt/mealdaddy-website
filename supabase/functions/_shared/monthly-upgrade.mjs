@@ -102,3 +102,27 @@ export async function reconcileOverlappingRenewal(stripe, invoice, monthly, quot
   if (amount > 0) await stripe.refunds.create({charge:charge.id,amount,metadata:{founding_upgrade_session:quote.checkout_session_id,monthly_invoice:invoice.id}},
     {idempotencyKey:"founding-overlap-"+invoice.id+"-"+quote.checkout_session_id});
 }
+
+export async function releaseUnpaidUpgrade(stripe, admin, userId, returnKey) {
+  if (typeof returnKey !== "string" || !/^[a-f0-9-]{36}$/i.test(returnKey)) throw new UpgradeUnavailable("This checkout return link is invalid.");
+  const {data:rows,error} = await admin.from("stripe_checkout_sessions").select("checkout_session_id").eq("user_id",userId).eq("is_founding",true).eq("status","open");
+  if (error) throw error;
+  for (const row of rows || []) {
+    const checkout = await stripe.checkout.sessions.retrieve(row.checkout_session_id);
+    if (checkout.client_reference_id !== userId || checkout.metadata?.upgrade_return_key !== returnKey || !checkout.metadata?.monthly_upgrade) continue;
+    if (checkout.status === "complete" || checkout.payment_status === "paid") return {processing:true};
+    if (checkout.status === "open") {
+      try {
+        await stripe.checkout.sessions.expire(checkout.id);
+      } catch (failure) {
+        const latest = await stripe.checkout.sessions.retrieve(checkout.id);
+        if (latest.status === "complete") return {processing:true};
+        if (latest.status !== "expired") throw failure;
+      }
+    }
+    const {error:writeError} = await admin.from("stripe_checkout_sessions").update({status:"expired",updated_at:new Date().toISOString()})
+      .eq("checkout_session_id",checkout.id).eq("user_id",userId).eq("status","open");
+    if (writeError) throw writeError;
+  }
+  return {released:true};
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { foundingCheckout, foundingPlans, checkPurchase } from "../supabase/functions/_shared/founding-billing.mjs";
-import { monthlyUpgradeQuote, unusedMonthlyCredit, stopUpgradedMonthly, reconcileOverlappingRenewal } from "../supabase/functions/_shared/monthly-upgrade.mjs";
+import { monthlyUpgradeQuote, unusedMonthlyCredit, stopUpgradedMonthly, reconcileOverlappingRenewal, releaseUnpaidUpgrade } from "../supabase/functions/_shared/monthly-upgrade.mjs";
 import { handleFoundingEvent } from "../supabase/functions/_shared/founding-webhook.mjs";
 
 const start = 1900000000, end = start + 30*86400, now = start+15*86400;
@@ -73,3 +73,17 @@ for(const [key,offer] of Object.entries(foundingPlans)) {
  assert.equal(refunds.length,1);
 }
 console.log("Verified both lifetime upgrades, paid-time credit, trials, discounts, refunds, eligibility, abandoned checkout, retries, exact amounts and overlapping renewals.");
+
+const key="deed0000-5555-4444-9000-abcdefabcdef";
+let expired=0;
+const lookup={select(){return this},eq(){return this},update(){return this},then(resolve){resolve({data:[{checkout_session_id:"cs"}]})}};
+const testAdmin={from(){return lookup}};
+const testSession={id:"cs",client_reference_id:"member",payment_status:"unpaid",status:"open",metadata:{upgrade_return_key:key,monthly_upgrade:"sub_old"}};
+const returnStripe={checkout:{sessions:{retrieve:async()=>testSession,expire:async()=>{expired++}}}};
+await releaseUnpaidUpgrade(returnStripe,testAdmin,"other",key);
+assert.equal(expired,0);
+await releaseUnpaidUpgrade(returnStripe,testAdmin,"member",key);
+assert.equal(expired,1);
+testSession.status="complete";
+assert.deepEqual(await releaseUnpaidUpgrade(returnStripe,testAdmin,"member",key),{processing:true});
+assert.equal(expired,1);

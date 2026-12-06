@@ -4,7 +4,7 @@ import { requireAdultEligibility } from "../_shared/adult-eligibility.mjs";
 import { requireConditionalMfa } from "../_shared/conditional-mfa.ts";
 import { foundingCheckout, foundingPlans } from "../_shared/founding-billing.mjs";
 
-import { monthlyUpgradeQuote, UpgradeUnavailable } from "../_shared/monthly-upgrade.mjs";
+import { monthlyUpgradeQuote, releaseUnpaidUpgrade, UpgradeUnavailable } from "../_shared/monthly-upgrade.mjs";
 
 const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, x-client-info, apikey, content-type", "access-control-allow-methods": "GET, POST, OPTIONS", "content-type": "application/json", "cache-control": "no-store" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status, headers});
@@ -29,6 +29,9 @@ Deno.serve(async request => {
     const adult = await requireAdultEligibility(admin,user.id);
     if (!adult.ok) return json({error:adult.error},adult.status);
     const input = await request.json().catch(()=>null);
+    if (input?.action === "cancelUpgrade") {
+      return json(await releaseUnpaidUpgrade(new Stripe(secret),admin,user.id,input.returnKey));
+    }
     const plan = input?.plan === "core_lifetime" ? "core" : input?.plan === "byo_lifetime" ? "byo" : null;
     if (!plan) return json({error:"Choose a founding lifetime plan."},400);
     if (plan === "byo" && Deno.env.get("ENABLE_LIVE_BYOK") !== "true") return json({error:"BYOK enrollment is unavailable."},503);
@@ -63,7 +66,13 @@ Deno.serve(async request => {
     const origin = request.headers.get("origin") === "https://mealdaddy.ai" ? "https://mealdaddy.ai" : "https://www.mealdaddy.ai";
     const now = new Date();
     const upgrade = monthly ? await monthlyUpgradeQuote(stripe,sub.data,user.id,Math.floor(now.getTime()/1000)) : null;
-    const session = await stripe.checkout.sessions.create(foundingCheckout(plan,user,origin,now,upgrade));
+    const checkout = foundingCheckout(plan,user,origin,now,upgrade);
+    if (upgrade) {
+      const returnKey = crypto.randomUUID();
+      checkout.metadata.upgrade_return_key = returnKey;
+      checkout.cancel_url += "&upgradeReturn=" + returnKey;
+    }
+    const session = await stripe.checkout.sessions.create(checkout);
     try {
       const {error:tracking} = await admin.from("stripe_checkout_sessions").insert({checkout_session_id:session.id,user_id:user.id,status:"open",is_founding:true});
       if (tracking) throw tracking;
