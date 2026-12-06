@@ -84,3 +84,30 @@ const oldClient = await compare({requested:temporary, legacy:true});
 assert.equal(oldClient.status,200);
 assert.deepEqual(oldClient.removed,[temporary]);
 console.log('Before/after comparison sends the correct two images, keeps the saved after photo, and cleans up legacy temporary uploads.');
+
+// An older pizza review could contain 50% overall and 0% for its only item.
+const appSource = readFileSync('app/app.js', 'utf8');
+const start = appSource.indexOf('$("#leftover-review-form").addEventListener("submit",');
+const end = appSource.indexOf('$("#ledger-list").addEventListener("click",', start);
+let applyReview, stored;
+const pizza = { id:'pizza', description:'Two pizza slices', nutrition_estimate:{
+  calories:700, net_carbs_g:36, components:[{name:'Pizza', calories:700, net_carbs_g:36}]
+}};
+const ui = selector => selector === '#leftover-review-form'
+  ? {addEventListener(_event, fn) {applyReview = fn;}}
+  : {value:'50',textContent:'',disabled:false};
+const update = {update(change){stored=change.nutrition_estimate;return this;},eq(){return this;},select(){return this;},maybeSingle:async()=>({data:{id:'pizza'}})};
+vm.runInNewContext(appSource.slice(start,end), {
+  $:ui, state:{leftoverEntryId:'pizza',leftoverAnalysis:{confidence:'medium'}}, leftoverSaving:false,
+  entryById:()=>pizza, originalEstimateForAdjustment:e=>structuredClone(e), clampPercent:Number,
+  roundNutrition:x=>Math.round(x*10)/10, leftoverNutritionFields:['calories','net_carbs_g'],
+  document:{querySelectorAll:()=>[{value:'0',dataset:{leftoverComponent:'0'}}]},
+  supabase:{from:()=>update},user:{id:'test'},closeLeftoverAdjustment(){},removeSavedDraft(){},refreshLedgerAfterSave(){},toast(){}
+});
+await applyReview({preventDefault(){},currentTarget:{querySelector:()=>({disabled:false})}});
+assert.equal(stored.leftover_adjustment.component_percentages[0].percent_eaten,50);
+assert.equal(stored.calories,350);
+assert.equal(stored.net_carbs_g,18);
+assert.equal(stored.components[0].calories,350);
+assert.equal(pizza.nutrition_estimate.calories,700);
+console.log('A reviewed 50% single-item pizza scales both the item and total once, even with an older 0% item draft.');

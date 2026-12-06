@@ -1115,6 +1115,13 @@ function renderLedger() {
     const currentCategory = entry.kind === "hydration" ? "Hydration" : mealLabels.has(entry.meal_label) ? entry.meal_label : defaultMealLabel(new Date(entry.occurred_at));
     const edit = `<button class="ledger-edit-button" type="button" data-edit-entry="${entry.id}" aria-label="Edit ${escapeHtml(label)}">Edit</button>`;
     const portionAdjusted = Boolean(estimate.leftover_adjustment?.original_estimate);
+    const correction = estimate.leftover_adjustment;
+    const singleItemConflict = correction?.original_estimate?.components?.length === 1 &&
+      correction.component_percentages?.length === 1 &&
+      correction.component_percentages[0].percent_eaten !== correction.overall_percent_eaten;
+    const correctionDetails = singleItemConflict
+      ? `Saved photo review: ${Math.round(clampPercent(correction.overall_percent_eaten))}% for the meal and ${Math.round(clampPercent(correction.component_percentages[0].percent_eaten))}% for its only item. Review the after photo to correct this difference.`
+      : portionAdjusted ? `After-photo correction applied: ${Math.round(clampPercent(correction.overall_percent_eaten))}% eaten.` : "";
     const canAdjustPortion = entry.kind === "meal" && entry.status === "estimated" && typeof estimate.calories === "number";
     const canSaveFavorite = entry.kind === "meal" && entry.status === "estimated" && typeof estimate.calories === "number";
     const favoriteStatus = canSaveFavorite ? state.savedFoodsApi?.favoriteStatus(entry) : null;
@@ -1142,7 +1149,7 @@ function renderLedger() {
           <label><span>Log as</span><select name="entry_category">${entryCategories.map((option) => `<option${option === currentCategory ? " selected" : ""}>${option}</option>`).join("")}</select></label>
           <label><span>Description</span><input name="description" value="${escapeHtml(entry.kind === "meal" ? splitMealPortion(entry.description).description : entry.description)}" required maxlength="1200" /></label>
           <label${entry.kind === "meal" ? "" : " hidden"} data-meal-portion><span>% of meal consumed</span><input name="consumed_percentage" type="number" min="0" max="1000" step="0.1" value="${entry.kind === "meal" ? splitMealPortion(entry.description).percentage : 100}" /><small>100 = the full described meal. No photograph required.</small></label>
-          ${portionAdjusted ? `<p>After-photo correction applied: ${Math.round(clampPercent(estimate.leftover_adjustment.overall_percent_eaten))}% eaten.</p>` : ""}
+          ${correctionDetails ? `<p>${correctionDetails}</p>` : ""}
           ${entry.kind === "meal" ? mealPhotoControls(estimate) : ""}
           <div><button class="button button-primary" type="submit">Save</button><button class="button button-quiet" type="button" data-cancel-edit="${entry.id}">Cancel</button>${adjustPortion}${undoPortion}<button class="button button-delete-entry" type="button" data-delete-entry="${entry.id}">Delete entry</button></div>
         </form>`;
@@ -2753,10 +2760,10 @@ function renderLeftoverReview(entry, analysis) {
   $("#leftover-review-summary").textContent = `${analysis.summary || "Review the amount eaten before applying."} Confidence: ${analysis.confidence || "low"}.`;
   const components = Array.isArray(base.components) ? base.components : [];
   const suggestions = Array.isArray(analysis.component_adjustments) ? analysis.component_adjustments : [];
-  $("#leftover-components").hidden = components.length === 0;
+  $("#leftover-components").hidden = components.length < 2;
   $("#leftover-component-list").innerHTML = components.map((component, index) => {
     const suggestion = suggestions.find((item) => Number(item.component_index) === index);
-    const percent = Math.round(clampPercent(suggestion?.percent_eaten, overall));
+    const percent = components.length === 1 ? overall : Math.round(clampPercent(suggestion?.percent_eaten, overall));
     const note = String(suggestion?.note || "Review this visual estimate.");
     return `<label><span><strong>${escapeHtml(String(component.name || `Item ${index + 1}`))}</strong><small>${escapeHtml(note)}</small></span><span><input type="number" min="0" max="100" step="1" inputmode="numeric" value="${percent}" data-leftover-component="${index}" aria-label="Percent of ${escapeHtml(String(component.name || `item ${index + 1}`))} eaten" />%</span></label>`;
   }).join("");
@@ -2764,6 +2771,13 @@ function renderLeftoverReview(entry, analysis) {
   $("#leftover-review-form").hidden = false;
   $("#leftover-overall-percent").focus();
 }
+
+$("#leftover-overall-percent").addEventListener("input", (event) => {
+  const overall = event.target;
+  if (overall.value !== "" && overall.validity.valid) {
+    for (const field of document.querySelectorAll("[data-leftover-component]")) field.value = overall.value;
+  }
+});
 
 $("#leftover-photo-input").addEventListener("change", (event) => {
   const file = event.target.files[0] || null;
@@ -2898,7 +2912,7 @@ $("#leftover-review-form").addEventListener("submit", async (event) => {
   const componentInputs = [...document.querySelectorAll("[data-leftover-component]")];
   const componentPercentages = componentInputs.map((input) => ({
     component_index: Number(input.dataset.leftoverComponent),
-    percent_eaten: clampPercent(input.value, overallPercent)
+    percent_eaten: componentInputs.length === 1 || input.value === "" ? overallPercent : clampPercent(input.value, overallPercent)
   }));
   if (Array.isArray(adjusted.components) && adjusted.components.length && componentPercentages.length) {
     adjusted.components = adjusted.components.map((component, index) => {
@@ -2909,10 +2923,12 @@ $("#leftover-review-form").addEventListener("submit", async (event) => {
       });
       return scaled;
     });
+    const distinctPortions = new Set(componentPercentages.map((item) => item.percent_eaten));
     leftoverNutritionFields.forEach((field) => {
-      adjusted[field] = roundNutrition(adjusted.components.reduce((sum, component) => sum + Number(component[field] || 0), 0));
+      adjusted[field] = distinctPortions.size === 1 && typeof base[field] === "number"
+        ? roundNutrition(base[field] * componentPercentages[0].percent_eaten / 100)
+        : roundNutrition(adjusted.components.reduce((sum, component) => sum + Number(component[field] || 0), 0));
     });
-    const distinctPortions = new Set(componentPercentages.map((item) => Math.round(item.percent_eaten)));
     if (distinctPortions.size > 1) {
       const adjustedInflammationScore = weightedInflammationScore(adjusted.components);
       if (adjustedInflammationScore !== null) {
