@@ -514,7 +514,7 @@ async function fetchAllRows(table, columns = "*", orderColumn = null) {
 }
 
 async function loadMembership() {
-  const [subscriptionResult, grantResult] = await Promise.all([
+  const [subscriptionResult, grantResult, lifetimeResult] = await Promise.all([
     supabase
       .from("subscriptions")
       .select("plan_key,status,trial_ends_at,current_period_ends_at,cancel_at_period_end,updated_at")
@@ -524,11 +524,31 @@ async function loadMembership() {
       .from("complimentary_access_grants")
       .select("access_type,status,granted_at,updated_at")
       .eq("user_id", user.id)
-      .maybeSingle()
+      .maybeSingle(),
+    supabase.from("lifetime_licenses").select("plan_key,status,maintenance_paid_through,maintenance_renewal_status,maintenance_cancel_at_period_end").eq("user_id",user.id).maybeSingle()
   ]);
   if (subscriptionResult.error) throw subscriptionResult.error;
   if (grantResult.error) throw grantResult.error;
   const data = subscriptionResult.data;
+  if (lifetimeResult.error) throw lifetimeResult.error;
+  const license = lifetimeResult.data;
+  if (license?.status === "paid") {
+    const standard = license.plan_key === "core";
+    const renewal = license.maintenance_renewal_status;
+    const stopped = license.maintenance_cancel_at_period_end || ["canceled","incomplete_expired"].includes(renewal);
+    membership = { ...license, access_source: "lifetime", cancel_at_period_end: stopped };
+    $("#membership-title").textContent = (standard ? "Standard" : "BYOK") + " Lifetime";
+    $("#membership-date-row").hidden = false;
+    $("#membership-date-label").textContent = "Maintenance paid through";
+    $("#membership-date").textContent = formatDate(license.maintenance_paid_through);
+    $("#membership-status").textContent = stopped ? "Renewal off" : ["past_due","unpaid"].includes(renewal) ? "Payment needs attention" : "Lifetime license";
+    $("#membership-copy").textContent = stopped ? "Automatic maintenance is off." : renewal ? "Maintenance renews automatically at " + (standard ? "$60" : "$42") + " per year after the first three years." : "Your license includes three years of maintenance.";
+    $("#membership-explainer").textContent = "Turning off renewal preserves the remainder of your included or paid maintenance.";
+    $("#billing-actions").hidden = !renewal;
+    $("#cancel-membership").disabled = stopped;
+    $("#cancel-membership").textContent = stopped ? "Renewal off" : "Turn off maintenance renewal";
+    return;
+  }
   const currentStripeMembership = data && ["trialing", "active", "past_due", "unpaid"].includes(data.status);
   const familyGrant = !currentStripeMembership &&
     grantResult.data?.access_type === "family" &&
@@ -603,7 +623,7 @@ async function openBillingPortal(action) {
 
   try {
     const { data, error } = await invokeAuthenticated("create-billing-portal", {
-      body: { action }
+      body: { action, lifetime: membership?.access_source === "lifetime" }
     });
     if (error) throw error;
     const url = new URL(data?.url || "");

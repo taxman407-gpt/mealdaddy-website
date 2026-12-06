@@ -105,6 +105,12 @@ Deno.serve(async (request) => {
   if (complimentaryGrant?.status === "active") {
     return json({ error: "This account already has Complimentary Family Access and does not need a paid checkout." }, 409);
   }
+  const {data: lifetime, error: licenseError} = await admin.from("lifetime_licenses").select("status").eq("user_id",user.id).maybeSingle();
+  if (licenseError) return json({error:"Membership status could not be checked."},500);
+  if (lifetime?.status === "paid") return json({error:"You already own a lifetime membership. Manage maintenance in Account & Privacy."},409);
+  const {data: pending, error: pendingError} = await admin.from("lifetime_checkout_quotes").select("stripe_checkout_sessions!inner(status)").eq("user_id",user.id).eq("kind","purchase").eq("stripe_checkout_sessions.status","open").limit(1);
+  if (pendingError) return json({error:"Open checkouts could not be checked."},503);
+  if (pending?.length) return json({error:"A lifetime checkout is already open."},409);
   const { data: existingMembership, error: membershipError } = await admin
     .from("subscriptions")
     .select("status,stripe_customer_id,stripe_subscription_id")

@@ -1,3 +1,4 @@
+import { handleFoundingEvent } from "../_shared/founding-webhook.mjs";
 import Stripe from "npm:stripe@18.5.0";
 import { createClient } from "npm:@supabase/supabase-js@2.54.0";
 
@@ -83,7 +84,8 @@ Deno.serve(async (request) => {
   };
 
   try {
-    if (event.type === "checkout.session.completed") {
+    const founding = await handleFoundingEvent(event, admin, stripe);
+    if (!founding && event.type === "checkout.session.completed") {
       const session = event.data.object as Stripe.Checkout.Session;
       const userId = session.metadata?.user_id ?? session.client_reference_id;
       if (!userId) throw new Error("Checkout session is missing its Meal Daddy user reference");
@@ -117,7 +119,7 @@ Deno.serve(async (request) => {
       if (trialGrantError) throw new Error(`Trial grant update failed (${trialGrantError.code || "database"})`);
     }
 
-    if (event.type === "checkout.session.expired") {
+    if (!founding && event.type === "checkout.session.expired") {
       const session = event.data.object as Stripe.Checkout.Session;
       const userId = session.metadata?.user_id ?? session.client_reference_id;
       if (!userId) throw new Error("Expired Checkout Session is missing its Meal Daddy user reference");
@@ -144,11 +146,11 @@ Deno.serve(async (request) => {
       if (trialReleaseError) throw new Error(`Trial release failed (${trialReleaseError.code || "database"})`);
     }
 
-    if (
+    if (!founding && (
       event.type === "customer.subscription.created" ||
       event.type === "customer.subscription.updated" ||
       event.type === "customer.subscription.deleted"
-    ) {
+    )) {
       const subscription = event.data.object as Stripe.Subscription;
       const { data: existing, error: existingError } = await admin
         .from("subscriptions")

@@ -38,7 +38,8 @@ export async function requireSession() {
   if (!eligibilityExempt) {
     const age = await supabase.from('adult_eligibility').select('confirmed_adult,policy_version').eq('user_id',data.session.user.id).maybeSingle();
     if (age.error || age.data?.confirmed_adult !== true || age.data.policy_version !== 1) {
-      location.replace('./adult-eligibility.html');
+      const plan = new URLSearchParams(location.search).get("plan");
+      location.replace(["core","core_lifetime","byo_lifetime"].includes(plan) ? "./adult-eligibility.html?plan=" + plan : "./adult-eligibility.html");
       return null;
     }
   }

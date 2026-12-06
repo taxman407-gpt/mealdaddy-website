@@ -436,24 +436,26 @@
         <span class="button button-quiet full-button coming-soon-button" aria-disabled="true">Coming soon</span>
       </article>
     </div>
-    <p class="pricing-note" id="trial-note">Meal Daddy Core: eligible new customers receive 7 days free, limited to the first 2,000 eligible starts each week. A payment method is required. Cancel before the trial ends to avoid the monthly charge. Bring Your Own API is not currently available for purchase.</p>
+    <p class="pricing-note" id="trial-note">Meal Daddy Core: eligible new customers receive 7 days free, limited to the first 2,000 eligible starts each week. A payment method is required. Cancel before the trial ends to avoid the monthly charge. Monthly BYOK enrollment is coming soon.</p>
       <section class="lifetime-plan-preview" id="founding-lifetime" aria-labelledby="founding-title">
         <div class="pricing-heading">
           <h2 id="founding-title">Founding Member Lifetime Licenses</h2>
-          <p>The first 2,000 founding memberships are shared across both plans. Enrollment is coming soon.</p>
+          <p><span data-founding-availability>2,000 founding memberships are shared across both plans.</span></p>
         </div>
         <div class="pricing-grid compact-pricing">
           <article class="pricing-card">
             <span class="plan-label">New Offer</span>
             <h3>Standard Lifetime</h3>
             <p class="pricing-price"><strong>$350</strong><span>USD · one time</span></p>
-            <p>Includes MealDaddy-managed AI and three years of maintenance. Starting in year four, you can renew maintenance for $60 per year.</p>
+            <p>Includes MealDaddy-managed AI and three years of maintenance. Maintenance renews automatically at $60 per year starting on your third purchase anniversary. Cancel future renewals in Account &amp; Privacy.</p>
+            <button class="button button-primary full-button" data-plan="core_lifetime" data-founding-link type="button">Choose Standard Lifetime</button>
           </article>
           <article class="pricing-card">
             <span class="plan-label">New Offer</span>
             <h3>BYOK Lifetime</h3>
             <p class="pricing-price"><strong>$250</strong><span>USD · one time</span></p>
-            <p>Use your own AI provider key and pay your provider for usage. Includes three years of maintenance. Starting in year four, you can renew maintenance for $42 per year.</p>
+            <p>Use your own AI provider key and pay your provider for usage. Includes three years of maintenance. Maintenance renews automatically at $42 per year starting on your third purchase anniversary. Cancel future renewals in Account &amp; Privacy.</p>
+            <button class="button button-primary full-button" data-plan="byo_lifetime" data-founding-link type="button">Choose BYOK Lifetime</button>
           </article>
         </div>
       </section>
@@ -463,7 +465,8 @@
     <div class="onboarding-panel"><div class="step-indicator"><span class="is-active"></span><span></span><span></span></div><p class="eyebrow">A few basics first</p><h1 id="onboarding-title">How do you like to eat?</h1><p>Choose the closest fit. You can adjust individual preferences anytime.</p><div class="choice-grid" id="diet-options"></div><label class="select-field">Coaching tone<select id="tone-options"><option value="supportive">Supportive</option><option value="direct">Direct</option><option value="data_focused">Data-focused</option><option value="playful">Playful</option></select></label><button class="button button-primary full-button" id="continue-onboarding" type="button" disabled>Save my starting plan</button><p class="privacy-line">These preferences are protected by row-level security and can only be accessed by your account.</p></div>
   </section>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="./app.js?v=20261206-byok-2" type="module"></script>
+  <script src="./app.js?v=20261206-founding-1" type="module"></script>
+  <script src="./founding-availability.js?v=20261206-1" defer></script>
   <script src="./register-sw.js?v=20260930-1"></script>
 </body>
 </html>

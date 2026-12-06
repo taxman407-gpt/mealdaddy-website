@@ -112,7 +112,7 @@ let restoringDraft = false;
 let quickRequestId = crypto.randomUUID();
 let quickLogSubmitting = false;
 let restaurantQuickContext = null;
-const allowedPlans = new Set(["core"]);
+const allowedPlans = new Set(["core", "core_lifetime", "byo_lifetime"]);
 const mealLabels = new Set(["Breakfast", "Brunch", "Lunch", "Dinner", "Snack"]);
 const entryCategories = [...mealLabels, "Hydration"];
 const supportedMealPhotoTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -644,9 +644,10 @@ async function startCheckout(plan) {
     pendingPlan = null;
     location.assign(checkoutUrl.href);
   } catch (error) {
-    status.textContent = "Checkout could not be opened. Please try again.";
-    toast(error.message || "Checkout could not be opened.");
-    buttons.forEach((button) => { button.disabled = false; });
+    const failure = await readFunctionFailure(error);
+    status.textContent = failure.message || "Checkout could not be opened. Please try again.";
+    toast(status.textContent);
+    buttons.forEach((button) => { button.disabled = button.dataset.soldOut === "true"; });
   }
 }
 
@@ -969,6 +970,9 @@ async function loadMembership() {
   const activeGrant = grant?.status === "active" && ["family","beta"].includes(grant.access_type);
   const license = licenseResult.data;
   const activeLicense = license?.status === "paid" && Date.parse(license.maintenance_paid_through) > Date.now();
+  const blockPurchase = license || activeGrant || ["trialing","active","past_due","unpaid","paused","incomplete"].includes(data?.status);
+  document.querySelectorAll("button[data-founding-link]").forEach(button => { button.hidden = Boolean(blockPurchase); });
+  if (blockPurchase) document.querySelector("[data-founding-availability]").textContent = "Your account already has a membership. Manage it in Account & Privacy.";
   const paidMonthly = data && ["active","trialing"].includes(data.status);
   const primary = paidMonthly ? data.plan_key : activeLicense ? license.plan_key : activeGrant ? (grant.plan_key || "core") : null;
   hasAdditionalByok = primary === "core" && ((activeGrant && grant.plan_key === "byo") || (activeLicense && license.plan_key === "byo"));

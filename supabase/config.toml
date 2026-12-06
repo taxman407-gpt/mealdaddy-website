@@ -42,3 +42,7 @@ major_version = 17
 [db.migrations]
 enabled = true
 schema_paths = []
+
+# GET publishes aggregate availability. POST validates the user's JWT and MFA.
+[functions.create-license-checkout]
+verify_jwt = false

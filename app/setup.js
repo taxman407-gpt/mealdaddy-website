@@ -8,7 +8,7 @@ if (!session) throw new Error("Authentication required");
 const user = session.user;
 const $ = (selector) => document.querySelector(selector);
 const params = new URLSearchParams(location.search);
-const selectedPlan = params.get("plan") === "core" ? "core" : "";
+const selectedPlan = ["core", "core_lifetime", "byo_lifetime"].includes(params.get("plan")) ? params.get("plan") : "";
 
 function safeReturnTarget(value) {
   if (!value) return "./app.html";

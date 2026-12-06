@@ -116,7 +116,7 @@ Deno.serve(async (request) => {
   const { data: { user }, error: authError } = await authClient.auth.getUser();
   if (authError || !user) return json({ error: "Authentication required." }, 401);
 
-  let payload: { action?: string };
+  let payload: { action?: string; lifetime?: boolean };
   try {
     payload = await request.json();
   } catch {
@@ -127,7 +127,11 @@ Deno.serve(async (request) => {
   const admin = createClient(supabaseUrl, serviceKey);
   const mfaResult = await requireConditionalMfa(admin, user.id, authHeader);
   if (!mfaResult.ok) return json({ error: mfaResult.error }, mfaResult.status);
-  const { data: membership, error: membershipError } = await admin
+  const { data: membership, error: membershipError } = payload.lifetime === true
+    ? await admin.from("lifetime_licenses")
+      .select("stripe_customer_id:maintenance_customer_id,stripe_subscription_id:maintenance_subscription_id,status,cancel_at_period_end:maintenance_cancel_at_period_end")
+      .eq("user_id", user.id).maybeSingle()
+    : await admin
     .from("subscriptions")
     .select("stripe_customer_id,stripe_subscription_id,status,cancel_at_period_end")
     .eq("user_id", user.id)

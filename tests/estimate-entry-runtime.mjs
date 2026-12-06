@@ -25,7 +25,7 @@ const owner = '00000000-0000-4000-8000-000000000001';
 const baseNutrients = Object.fromEntries(contract.nutrientFields.map((field) => [field, 0]));
 function component(name, calories, extras = {}) { return { ...baseNutrients, name, calories, evidence_type: 'description_estimate', confidence: 'medium', inflammation_score: 3, inflammation_impact: 'neutral', inflammation_note: 'Test estimate.', ...extras }; }
 function answer(components) { return { ...baseNutrients, components, entry_description: 'Synthetic meal', photo_quality: { suitable: true, reason: '' }, photo_description: '', description_reconciliation_note: '', label_detected: false, label_food: {}, inflammation_score: 3, inflammation_summary: 'Test estimate.', confidence: 'medium', note: 'Synthetic fixture.' }; }
-async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind = 'meal', status = 'pending_estimate', response = answer([component('1 oz vinaigrette', 45)]), providerOutput, providerTruncated = false, providerStatus = 200, stale = false, mfa = true, adult = true, ownRow = true, body = {}, authorization = true, plan = "core", membershipStatus = 'active', grant = null, enableByok = false, liveDeviceByok, hostedConfigured = true, cloudEnabled = false, cloudRecord = null, masterSecret = "", sponsorEnabled=false, sponsorAllowed=true, monthlyUsed = 0, dailyCalls = 0, inProgress = false, aiEnabled = true } = {}) {
+async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind = 'meal', status = 'pending_estimate', response = answer([component('1 oz vinaigrette', 45)]), providerOutput, providerTruncated = false, providerStatus = 200, stale = false, mfa = true, adult = true, ownRow = true, body = {}, authorization = true, plan = "core", membershipStatus = 'active', grant = null, license = null, enableByok = false, liveDeviceByok, hostedConfigured = true, cloudEnabled = false, cloudRecord = null, masterSecret = "", sponsorEnabled=false, sponsorAllowed=true, monthlyUsed = 0, dailyCalls = 0, inProgress = false, aiEnabled = true } = {}) {
   let handler;
   let providerCalls = 0, photoDownloads = 0, writes = 0, settlements = 0;
   let submitted;
@@ -45,6 +45,7 @@ async function exercise({ description = '1 oz vinaigrette', metadata = {}, kind 
       then(resolve, reject) { return Promise.resolve(table === 'ai_usage_events' ? { data: monthlyUsed ? [{ estimated_cost_micros: monthlyUsed }] : [], error: null } : { data: null, error: null }).then(resolve, reject); },
       async maybeSingle() {
         if (table === 'byok_cloud_credentials') return {data:cloudRecord,error:null};
+        if (table === 'lifetime_licenses') return {data:license,error:null};
         if (table === 'subscriptions') return { data: { plan_key: plan, status: membershipStatus }, error: null };
         if (table === 'complimentary_access_grants') return { data: grant, error: null };
         if (table !== 'ledger_entries') throw new Error('Unexpected table: ' + table);
@@ -364,3 +365,6 @@ assert.ok(!r.payload.error.includes('private provider diagnostics'));
 assert.equal(r.providerCalls,1);
 assert.equal(r.writes,0);
 assert.equal(r.settlements,0);
+
+const lifetimeEstimate = await exercise({membershipStatus:'canceled',license:{plan_key:'core',status:'paid',purchased_at:'2026-01-01T00:00:00Z',maintenance_paid_through:'2099-01-01T00:00:00Z'}});
+assert.equal(lifetimeEstimate.status,200);

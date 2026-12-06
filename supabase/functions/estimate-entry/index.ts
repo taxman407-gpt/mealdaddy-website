@@ -124,7 +124,7 @@ Deno.serve(async (request) => {
   if (!adult.ok) return json({error:adult.error},adult.status);
   let hasLifetimeByok = false;
   let { data: membership } = await admin.from("subscriptions").select("plan_key,status").eq("user_id", user.id).maybeSingle();
-  if (Deno.env.get("ENABLE_LIFETIME_BILLING") === "true") {
+  if (!PRIVATE_BETA_DEPLOYMENT || Deno.env.get("ENABLE_LIFETIME_BILLING") === "true") {
     const { data: license, error: licenseError } = await admin.from("lifetime_licenses").select("plan_key,status,purchased_at,maintenance_paid_through").eq("user_id", user.id).maybeSingle();
     if (licenseError) return json({ error: "Lifetime access could not be verified." }, 503);
     const access = lifetimeAccess(license);
@@ -143,7 +143,7 @@ Deno.serve(async (request) => {
         const subscriptionsResponse = await fetch(`https://api.stripe.com/v1/subscriptions?customer=${encodeURIComponent(customer.id)}&status=all&limit=10`, { headers: stripeHeaders });
         if (!subscriptionsResponse.ok) continue;
         const subscriptions = (await subscriptionsResponse.json()).data ?? [];
-        const current = subscriptions.find((subscription: any) => ["trialing", "active"].includes(String(subscription.status)));
+        const current = subscriptions.find((subscription: any) => subscription.metadata?.billing_purpose !== "founding_lifetime_annual_maintenance" && ["trialing", "active"].includes(String(subscription.status)));
         if (!current) continue;
         const priceId = current.items?.data?.[0]?.price?.id;
         const metadataPlan = String(current.metadata?.plan_key ?? "");
@@ -167,7 +167,7 @@ Deno.serve(async (request) => {
     if (sessionsResponse.ok) {
       const sessions = (await sessionsResponse.json()).data ?? [];
       for (const session of sessions) {
-        if (typeof session.subscription !== "string") continue;
+        if (typeof session.subscription !== "string" || session.metadata?.billing_purpose === "founding_lifetime_annual_maintenance") continue;
         const subscriptionResponse = await fetch(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(session.subscription)}`, { headers: stripeHeaders });
         if (!subscriptionResponse.ok) continue;
         const current = await subscriptionResponse.json();
