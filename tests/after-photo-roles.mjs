@@ -111,3 +111,18 @@ assert.equal(stored.net_carbs_g,18);
 assert.equal(stored.components[0].calories,350);
 assert.equal(pizza.nutrition_estimate.calories,700);
 console.log('A reviewed 50% single-item pizza scales both the item and total once, even with an older 0% item draft.');
+
+const renderStart = appSource.indexOf('function renderLeftoverReview(');
+const renderEnd = appSource.indexOf('$("#leftover-overall-percent").addEventListener', renderStart);
+for (const [proposed, confidence, expected] of [[null, 'low', ''], [0, 'low', ''], [0, 'high', 0], [50, 'medium', 50]]) {
+  const fields = new Map();
+  const getField = selector => {
+    if (!fields.has(selector)) fields.set(selector, { focus(){} });
+    return fields.get(selector);
+  };
+  const context = { $:getField, originalEstimateForAdjustment:x=>x, clampPercent:Number,
+    leftoverPercentEntered:false, entry:{nutrition_estimate:{}}, analysis:{overall_percent_eaten:proposed, confidence} };
+  vm.runInNewContext(appSource.slice(renderStart,renderEnd)+'\nrenderLeftoverReview(entry,analysis);',context);
+  assert.equal(getField('#leftover-overall-percent').value, expected);
+}
+console.log('Indeterminate comparisons require a portion; a confident estimate that nothing was eaten preserves a real zero.');

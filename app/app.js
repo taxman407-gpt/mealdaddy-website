@@ -1,5 +1,5 @@
 import { initializePhotoCamera } from "./photo-camera.js?v=20261206-menu-2";
-import { mealPhotoPaths, withAfterPhoto, photoMetadata, mealPhotoControls, renderPendingPhotos, addMealPhotos, showSavedPhotos, uploadMealPhotos } from "./meal-photos.js?v=20261206-photo-portion-2";
+import { mealPhotoPaths, withAfterPhoto, photoMetadata, mealPhotoControls, renderPendingPhotos, addMealPhotos, showSavedPhotos, uploadMealPhotos } from "./meal-photos.js?v=20261206-photo-portion-4";
 import { createDraftNavigation } from "./draft-navigation.js?v=20261204-release-1";
 import { reviewedPhotoDescription } from "./photo-review.js?v=20261204-release-1";
 import { createMealDrafts } from "./meal-drafts.js?v=20261204-release-1";
@@ -2645,6 +2645,7 @@ let comparingLeftovers = false;
 let leftoverAttempted = false;
 let selectedAfterPath = "";
 let leftoverSaving = false;
+let leftoverPercentEntered = false;
 
 function setLeftoverComparing(busy) {
   comparingLeftovers = busy;
@@ -2702,6 +2703,7 @@ async function openLeftoverAdjustment(entry, trigger, existingPath = "") {
   }
   const session = ++leftoverSession;
   leftoverAttempted = false;
+  leftoverPercentEntered = false;
   selectedAfterPath = existingPath || entry.nutrition_estimate.after_photo_path || "";
   setLeftoverComparing(false);
   draftNavigation.open("leftover", () => closeLeftoverAdjustment(true, true));
@@ -2739,7 +2741,11 @@ async function openLeftoverAdjustment(entry, trigger, existingPath = "") {
     if (draft.analysis) {
       state.leftoverAnalysis = draft.analysis;
       renderLeftoverReview(entry, draft.analysis);
-      $("#leftover-overall-percent").value = draft.percentage;
+      leftoverPercentEntered = draft.percentageEntered === true;
+      const percent = $("#leftover-overall-percent");
+      if (draft.percentage !== undefined && (percent.value !== "" || leftoverPercentEntered || Number(draft.percentage) > 0)) {
+        percent.value = draft.percentage;
+      }
       for (const input of document.querySelectorAll("[data-leftover-component]")) {
         const saved = draft.componentPercentages?.[input.dataset.leftoverComponent];
         if (saved !== undefined) input.value = saved;
@@ -2755,15 +2761,18 @@ async function openLeftoverAdjustment(entry, trigger, existingPath = "") {
 
 function renderLeftoverReview(entry, analysis) {
   const base = originalEstimateForAdjustment(entry.nutrition_estimate);
-  const overall = Math.round(clampPercent(analysis.overall_percent_eaten));
+  const proposed = analysis.overall_percent_eaten;
+  const needsManualPortion = proposed == null || (analysis.confidence === "low" && Number(proposed) === 0);
+  const overall = needsManualPortion ? "" : Math.round(clampPercent(proposed));
+  leftoverPercentEntered = false;
   $("#leftover-overall-percent").value = overall;
-  $("#leftover-review-summary").textContent = `${analysis.summary || "Review the amount eaten before applying."} Confidence: ${analysis.confidence || "low"}.`;
+  $("#leftover-review-summary").textContent = `${analysis.summary || "Review the amount eaten before applying."} Confidence: ${analysis.confidence || "low"}.${needsManualPortion ? " Enter the percentage you ate to apply a correction." : ""}`;
   const components = Array.isArray(base.components) ? base.components : [];
   const suggestions = Array.isArray(analysis.component_adjustments) ? analysis.component_adjustments : [];
   $("#leftover-components").hidden = components.length < 2;
   $("#leftover-component-list").innerHTML = components.map((component, index) => {
     const suggestion = suggestions.find((item) => Number(item.component_index) === index);
-    const percent = components.length === 1 ? overall : Math.round(clampPercent(suggestion?.percent_eaten, overall));
+    const percent = needsManualPortion || components.length === 1 ? overall : Math.round(clampPercent(suggestion?.percent_eaten, overall));
     const note = String(suggestion?.note || "Review this visual estimate.");
     return `<label><span><strong>${escapeHtml(String(component.name || `Item ${index + 1}`))}</strong><small>${escapeHtml(note)}</small></span><span><input type="number" min="0" max="100" step="1" inputmode="numeric" value="${percent}" data-leftover-component="${index}" aria-label="Percent of ${escapeHtml(String(component.name || `item ${index + 1}`))} eaten" />%</span></label>`;
   }).join("");
@@ -2774,6 +2783,7 @@ function renderLeftoverReview(entry, analysis) {
 
 $("#leftover-overall-percent").addEventListener("input", (event) => {
   const overall = event.target;
+  leftoverPercentEntered = true;
   if (overall.value !== "" && overall.validity.valid) {
     for (const field of document.querySelectorAll("[data-leftover-component]")) field.value = overall.value;
   }
@@ -3749,7 +3759,7 @@ function saveLeftoverDraft() {
   void mealDrafts.save(`leftover:${entry.id}`, {
     originalEstimate: JSON.stringify(entry.nutrition_estimate),
     photo: state.leftoverPhoto, selectedAfterPath, comparisonAttempted: leftoverAttempted, context: $("#leftover-context").value,
-    analysis: state.leftoverAnalysis, percentage: $("#leftover-overall-percent").value,
+    analysis: state.leftoverAnalysis, percentage: $("#leftover-overall-percent").value, percentageEntered: leftoverPercentEntered,
     componentPercentages: Object.fromEntries([...document.querySelectorAll("[data-leftover-component]")].map((input) => [input.dataset.leftoverComponent, input.value]))
   }).catch(() => toast("This portion draft could not be fully saved. Keep this page open to preserve the photo."));
 }

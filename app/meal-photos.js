@@ -31,10 +31,13 @@ export function photoMetadata(estimate = {}) {
   }
   return metadata;
 }
+function originalPhotoCountText(count) {
+  return `${count} original meal photo${count === 1 ? '' : 's'} · up to ${maxMealPhotos}. Different angles show the same meal, not extra servings.`;
+}
 export function mealPhotoControls(estimate) {
   const count = mealPhotoPaths(estimate).length;
   return `<fieldset data-meal-photos><legend>Meal photos (optional)</legend>
-    <p>${count} original meal photo${count === 1 ? '' : 's'} · up to ${maxMealPhotos}. Different angles show the same meal, not extra servings.</p>
+    <p data-original-photo-count>${originalPhotoCountText(count)}</p>
     <div data-saved-photo-links></div>
     <label>Take a photo<input name="meal_photos" type="file" accept="image/*" capture="environment" /></label>
     <label>Choose photos from device<input name="meal_photos" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple /></label>
@@ -70,6 +73,8 @@ export async function showSavedPhotos(form, estimate, storage) {
   const render = form.photoRender = Symbol();
   holder.replaceChildren();
   const originals = mealPhotoPaths(estimate);
+  const count = form.querySelector('[data-original-photo-count]');
+  if (count) count.textContent = originalPhotoCountText(originals.length);
   const after = estimate?.after_photo_path;
   const paths = after ? [...originals, after] : originals;
   const rows = await Promise.all(paths.map(async (path, index) => {
