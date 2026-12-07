@@ -11,8 +11,8 @@
     <label>Sample current membership<select id="sample-monthly"><option value="999">Standard monthly · $9.99 paid</option><option value="699">BYOK monthly · $6.99 paid</option><option value="0">Free trial · $0 paid</option></select></label>
     <label>Unused days in this sample month<input id="unused-days" type="number" min="0" max="30" step="1" value="15" required></label>
     <label>Lifetime offer<select id="sample-lifetime"><option value="core">Standard · $350</option><option value="byo">BYOK · $250</option></select></label>
-    <p id="upgrade-quote" aria-live="polite"></p>
-    <button type="submit">Simulate upgrade</button>
+    <p id="upgrade-quote" aria-live="polite">Loading sample prices…</p>
+    <button type="submit" disabled>Simulate upgrade</button>
     <p id="upgrade-result" role="status"></p>
   </form>
 </section>
