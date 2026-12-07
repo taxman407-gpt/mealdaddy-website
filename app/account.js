@@ -546,8 +546,8 @@ async function loadMembership() {
     $("#membership-date").textContent = formatDate(access.accessThrough);
     $("#membership-date-row").hidden = false;
     $("#billing-actions").hidden = true;
-    $("#lifetime-renewal").hidden = Date.now() < Date.parse(addUtcYears(licenseResult.data.purchased_at, 3));
-    $("#membership-explainer").textContent = "The first three years include maintenance. Initial Year 4 annual maintenance is Standard $60 or BYOK $42; reasonable changes require 60 days advance notice. Renewal is optional and is not an automatic charge.";
+    $("#lifetime-renewal").hidden = Boolean(session.betaPlan) || Date.now() < Date.parse(addUtcYears(licenseResult.data.purchased_at, 3));
+    $("#membership-explainer").textContent = "Your first three years include maintenance and plan improvements. Annual maintenance renews automatically from year four at the rate disclosed at checkout. Current rates are $60 for Standard and $42 for BYOK. We give at least 60 days’ notice of any increase. Manage renewal on the live site.";
     return;
   }
   const data = subscriptionResult.data;

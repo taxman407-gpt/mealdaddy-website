@@ -373,6 +373,10 @@ Deno.serve(async (request) => {
   }
   if (!openAiResponse.ok) {
     await releaseReservation();
+    if (byok && !sponsorInput && !betaHosted && openAiResponse.status === 401) {
+      const name = {anthropic:"Anthropic", gemini:"Google Gemini", openai:"OpenAI"}[byok.provider];
+      return json({error:`${name} could not authenticate your API key. Check whether it expired, enter an active key in your AI connection settings, then retry this entry.`,code:"BYOK_AUTHENTICATION_FAILED"},422);
+    }
     if (byok) return json({ error: "The selected provider rejected this request. Check its API key, model, permissions and quota. No alternate provider was used.", code: "BYOK_PROVIDER_REJECTED" }, openAiResponse.status >= 500 ? 503 : 422);
     return json({ error: "Nutrition estimation failed.", requestId: openAiResponse.headers.get("x-request-id") }, 502);
   }
@@ -434,6 +438,7 @@ Deno.serve(async (request) => {
     applyConsumedPortion(estimate, portion);
     applyComponentTotals(estimate);
   }
+  if (entry.kind === "meal" && entry.nutrition_estimate?.after_photo_path) estimate.after_photo_path = entry.nutrition_estimate.after_photo_path;
   if (retainedPhotoPath) { estimate.photo_path = retainedPhotoPath; estimate.photo_paths = retainedPhotoPaths; }
   for (const field of ["favorite_origin", "input_authority", "edit_revision", "photo_decisions", "restaurant", "restaurant_address", "restaurant_order", "substitutions", "source_url", "source_checked_on"]) {
     if (entry.nutrition_estimate?.[field] !== undefined) estimate[field] = entry.nutrition_estimate[field];

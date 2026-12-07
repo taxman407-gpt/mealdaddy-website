@@ -1,3 +1,5 @@
+import {initializePhotoCamera} from "./photo-camera.js";
+initializePhotoCamera();
 import { createDraftNavigation } from "./draft-navigation.js";
 import { fixtureEstimate, fixtureDescriptions } from './test-fixtures.mjs';
 import { splitMealPortion, mealDescriptionWithPortion } from './meal-portion.js';
@@ -58,3 +60,28 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 const draft=await drafts.read('meal');
 if(draft){$('#description').value=draft.description;$('#percentage').value=draft.percentage;$('#notes').value=draft.notes||'';editingId=entries.some(entry=>entry.id===draft.editingId)?draft.editingId:null;requestId=draft.requestId||crypto.randomUUID();photo=draft.photo||null;$('#photo-state').textContent=photo?`Restored draft photo: ${photo.name}. No image analysis.`:'No draft photo.';$('#cancel-edit').hidden=!editingId;$('#draft-state').textContent='Your unfinished draft was restored. No meal was submitted.';}
 render();
+
+const upgradeForm = $('#upgrade-preview');
+const dollars = cents => (cents / 100).toLocaleString('en-US', {style:'currency', currency:'USD'});
+function showUpgradeQuote() {
+  const days = $('#unused-days').valueAsNumber;
+  const valid = Number.isInteger(days) && days >= 0 && days <= 30;
+  const button = upgradeForm.querySelector('button');
+  button.disabled = !valid;
+  $('#upgrade-result').textContent = '';
+  if (!valid) {
+    $('#upgrade-quote').textContent = 'Enter a whole number of days from 0 through 30.';
+    return;
+  }
+  const standard = $('#sample-lifetime').value === 'core';
+  const price = standard ? 35000 : 25000;
+  const credit = Math.round(Number($('#sample-monthly').value) * days / 30);
+  $('#upgrade-quote').textContent = `Lifetime price ${dollars(price)}. Unused monthly credit ${dollars(credit)}. Due in this example ${dollars(price - credit)}. The first three years are included. Annual maintenance then renews at the current rate of ${standard ? '$60' : '$42'}.`;
+}
+upgradeForm.addEventListener('input', showUpgradeQuote);
+upgradeForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (!upgradeForm.reportValidity()) return;
+  $('#upgrade-result').textContent = 'Simulation complete. A successful payment would start lifetime access and end monthly billing immediately. Your complimentary beta access stays active.';
+});
+showUpgradeQuote();

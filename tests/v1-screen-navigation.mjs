@@ -16,4 +16,8 @@ assert.match(html, /data-subview-back="plan"/);
 assert.match(html, /data-subview-back="log"/);
 assert.match(html, /data-subview-back="more"/);
 
+const initialView = js.indexOf("showAppView(appViews.has(requestedAppView)");
+assert.ok(initialView > js.indexOf("const state = {"), "A direct Entries link needs the ledger state before its first render.");
+assert.ok(initialView < js.indexOf("await loadProfile();", initialView), "The requested screen should open before loading profile data.");
+
 console.log("Version 1 screen navigation checks passed.");

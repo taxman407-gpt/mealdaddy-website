@@ -1,4 +1,5 @@
-import { mealPhotoPaths, photoMetadata, mealPhotoControls, renderPendingPhotos, addMealPhotos, showSavedPhotos, uploadMealPhotos } from "./meal-photos.js?v=20261024-1";
+import { initializePhotoCamera } from "./photo-camera.js?v=20261206-menu-2";
+import { mealPhotoPaths, withAfterPhoto, photoMetadata, mealPhotoControls, renderPendingPhotos, addMealPhotos, showSavedPhotos, uploadMealPhotos } from "./meal-photos.js?v=20261206-beta-parity-1";
 import { claimPendingReferral } from "./referral-client.js?v=20261022-1";
 import { lifetimeAccess } from "./membership-policy.mjs?v=20261022-1";
 import { createByokVault } from "./byok-vault.js?v=20261022-1";
@@ -13,7 +14,7 @@ import { adaptiveHydrationGuidance } from "./adaptive-hydration.js?v=20261004-1"
 import { entryDateDisplayLabel, localDateValue as localEntryDateValue, occurredAtForEntryDate, quickDateOptions } from "./entry-date.js?v=20260813-4";
 import { estimatedAdultBmi, formatWeight, formatWeightChange, normalizeUnitSystem, parseHeightCm, shouldEnableWeightTracking, weightFromKg, weightToKg } from "./health-metrics.js?v=20260813-4";
 import { initializeSavedFoods } from "./saved-foods.js?v=20261004-11";
-import { normalizeRestaurantPlan, restaurantChoiceLetters, restaurantFitLabels, restaurantMapUrl, restaurantOptionToLedgerEntry, safeRestaurantSourceUrl } from "./restaurant-plan.js?v=20261004-1";
+import { normalizeRestaurantPlan, restaurantChoiceLetters, restaurantFitLabels, restaurantMapUrl, restaurantOptionToLedgerEntry, safeRestaurantSourceUrl } from "./restaurant-plan.js?v=20261206-beta-parity-1";
 import { portionCompositionExplanation, estimateInflammationScore, inflammationBand, inflammationImpact, inflammationProgressBackgroundSize, summarizeInflammationEntries, summarizeInflammationReport, weightedInflammationScore } from "./inflammation-impact.js?v=20261004-4";
 import { resolvePrimaryEatingStyle } from "./profile-preferences.js?v=20260929-1";
 import { metricProgressSegments } from "./metric-progress.js?v=20260930-1";
@@ -27,6 +28,7 @@ document.querySelector("#focus-quick-entry")?.addEventListener("click", () => {
 const dietStyles = ["Mediterranean", "Low Inflammation", "Low-carb", "Pescatarian", "DASH", "Vegetarian", "High-protein", "Flexible"];
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
+initializePhotoCamera();
 const session = await requireSession();
 if (!session) throw new Error("Authentication required");
 
@@ -73,10 +75,6 @@ document.querySelectorAll("[data-more-target]").forEach((control) => {
     }
   });
 });
-
-// Opening MealDaddy favors fast logging unless a trusted in-app return view was supplied.
-const requestedAppView = new URLSearchParams(location.search).get("view");
-showAppView(appViews.has(requestedAppView) ? requestedAppView : new URLSearchParams(location.search).has("plan") || new URLSearchParams(location.search).has("checkout") ? "enrollment" : "log", { focus: false });
 
 document.querySelectorAll("[data-account-link]").forEach((link) => {
   link.addEventListener("click", () => {
@@ -438,6 +436,12 @@ async function refreshLedgerAfterSave() {
   catch { return false; }
 }
 
+$("#byok-edit").addEventListener("click", () => {
+  $("#byok-settings-form").hidden = false;
+  $("#byok-edit").hidden = true;
+  $("#byok-provider").focus();
+});
+
 async function restoreByokSettings() {
   try {
     const cloud = localStorage.getItem(`mealdaddy-byok-source:${user.id}`) === "cloud";
@@ -450,7 +454,10 @@ async function restoreByokSettings() {
     } else saved = await byokVault.read();
     $("#byok-cloud").checked = cloud;
     if (saved) { $("#byok-provider").value = saved.provider; $("#byok-model").value = saved.model; }
-    $("#byok-status").textContent = saved ? `${cloud ? "Account" : "Device"} connection selected: ${saved.provider}, ${saved.model}. Credentials have not been validated by a live request.` : `No provider key available in selected ${cloud ? "account" : "device"} storage.`;
+    $("#byok-settings-form").hidden = Boolean(saved);
+    $("#byok-edit").hidden = !saved;
+    const providerName = {openai:"OpenAI", anthropic:"Anthropic", gemini:"Gemini"}[saved?.provider];
+    $("#byok-status").textContent = saved ? `${cloud ? "Account" : "Device"} connection selected. ${providerName} is selected with ${saved.model}. Your next AI request will verify the key.` : `No provider key available in selected ${cloud ? "account" : "device"} storage.`;
   } catch (error) { $("#byok-status").textContent = error.message; }
 }
 $("#byok-settings-form").addEventListener("submit", async (event) => {
@@ -458,7 +465,9 @@ $("#byok-settings-form").addEventListener("submit", async (event) => {
   const button = event.currentTarget.querySelector('button[type="submit"]');
   button.disabled = true;
   try {
-    const credentials = {provider:$("#byok-provider").value, model:$("#byok-model").value, key:$("#byok-key").value};
+    const credentials = {provider:$("#byok-provider").value, model:$("#byok-model").value.trim(), key:$("#byok-key").value.trim()};
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,119}$/.test(credentials.model) || /^(sk-|AIza)/.test(credentials.model)) throw new Error("Enter the model ID shown in your provider account.");
+    if (credentials.key.length < 12 || /\s/.test(credentials.key)) throw new Error("Enter the complete active API key from your provider account.");
     const cloud = $("#byok-cloud").checked;
     if (cloud) {
       const {error} = await invokeAuthenticated("manage-byok", {body:{action:"save",credentials}});
@@ -467,6 +476,7 @@ $("#byok-settings-form").addEventListener("submit", async (event) => {
     localStorage.setItem(`mealdaddy-byok-source:${user.id}`, cloud ? "cloud" : "device");
     $("#byok-key").value = "";
     await restoreByokSettings();
+    $("#byok-status").focus();
   } catch (error) { $("#byok-status").textContent = error.message; }
   finally { button.disabled = false; }
 });
@@ -1205,6 +1215,13 @@ function renderLedger() {
     const currentCategory = entry.kind === "hydration" ? "Hydration" : mealLabels.has(entry.meal_label) ? entry.meal_label : defaultMealLabel(new Date(entry.occurred_at));
     const edit = `<button class="ledger-edit-button" type="button" data-edit-entry="${entry.id}" aria-label="Edit ${escapeHtml(label)}">Edit</button>`;
     const portionAdjusted = Boolean(estimate.leftover_adjustment?.original_estimate);
+    const correction = estimate.leftover_adjustment;
+    const singleItemConflict = correction?.original_estimate?.components?.length === 1 &&
+      correction.component_percentages?.length === 1 &&
+      correction.component_percentages[0].percent_eaten !== correction.overall_percent_eaten;
+    const correctionDetails = singleItemConflict
+      ? `Saved photo review: ${Math.round(clampPercent(correction.overall_percent_eaten))}% for the meal and ${Math.round(clampPercent(correction.component_percentages[0].percent_eaten))}% for its only item. Review the after photo to correct this difference.`
+      : portionAdjusted ? `After-photo correction applied: ${Math.round(clampPercent(correction.overall_percent_eaten))}% eaten.` : "";
     const canAdjustPortion = entry.kind === "meal" && entry.status === "estimated" && typeof estimate.calories === "number";
     const canSaveFavorite = entry.kind === "meal" && entry.status === "estimated" && typeof estimate.calories === "number";
     const favoriteStatus = canSaveFavorite ? state.savedFoodsApi?.favoriteStatus(entry) : null;
@@ -1224,7 +1241,7 @@ function renderLedger() {
     const retryEstimate = entry.status === "pending_estimate"
       ? `<div class="ledger-estimate-retry" role="status"><span>${escapeHtml(estimateIsRunning ? "Estimating now…" : pendingMessage)}</span><button type="button" data-retry-estimate="${entry.id}"${estimateIsRunning || state.pendingRecoveryBusy ? " disabled" : ""}>${estimateIsRunning ? "Estimating…" : "Retry estimate"}</button></div>`
       : "";
-    const adjustPortion = canAdjustPortion ? `<button class="button button-quiet ledger-after-photo-button" type="button" data-adjust-leftovers="${entry.id}">Add after / leftover photo</button>` : "";
+    const adjustPortion = canAdjustPortion ? `<button class="button button-quiet ledger-after-photo-button" type="button" data-adjust-leftovers="${entry.id}">${estimate.after_photo_path ? "Review or replace after photo" : "Add after / leftover photo"}</button>` : "";
     const undoPortion = portionAdjusted ? `<button class="button button-quiet" type="button" data-undo-leftover="${entry.id}">Undo portion correction</button>` : "";
     const photoReview = Array.isArray(estimate.photo_review) && estimate.photo_review.length
       ? `<form class="ledger-edit-form" data-photo-review="${entry.id}"><p><strong>Confirm suspected photo items</strong> These items are uncertain and are excluded from nutrition totals until you add them.</p>${estimate.photo_review.map((item, index) => `<fieldset><legend>Possibly ${escapeHtml(item.name)}</legend><p>${escapeHtml(item.reason)}</p><label>Include this item?<select name="choice_${index}" required><option value="">Choose…</option><option value="add">Add</option><option value="exclude">Exclude</option><option value="correct">Correct</option></select></label><label>Corrected food or drink and amount<input name="correction_${index}" maxlength="300" /></label></fieldset>`).join("")}<button class="button button-primary" type="submit">Add Corrected Entry</button><p role="status" data-review-status></p></form>` : "";
@@ -1232,6 +1249,7 @@ function renderLedger() {
           <label><span>Log as</span><select name="entry_category">${entryCategories.map((option) => `<option${option === currentCategory ? " selected" : ""}>${option}</option>`).join("")}</select></label>
           <label><span>Description</span><input name="description" value="${escapeHtml(entry.kind === "meal" ? splitMealPortion(entry.description).description : entry.description)}" required maxlength="1200" /></label>
           <label${entry.kind === "meal" ? "" : " hidden"} data-meal-portion><span>% of meal consumed</span><input name="consumed_percentage" type="number" min="0" max="1000" step="0.1" value="${entry.kind === "meal" ? splitMealPortion(entry.description).percentage : 100}" /><small>100 = the full described meal. No photograph required.</small></label>
+          ${correctionDetails ? `<p>${correctionDetails}</p>` : ""}
           ${entry.kind === "meal" ? mealPhotoControls(estimate) : ""}
           <div><button class="button button-primary" type="submit">Save</button><button class="button button-quiet" type="button" data-cancel-edit="${entry.id}">Cancel</button>${adjustPortion}${undoPortion}<button class="button button-delete-entry" type="button" data-delete-entry="${entry.id}">Delete entry</button></div>
         </form>`;
@@ -2302,6 +2320,7 @@ $("#photo-input").addEventListener("change", (event) => {
   }
   state.photo = form.mealPhotoFiles?.[0] || null;
   renderPendingPhotos(form);
+  saveQuickDraft();
   if (state.photo) toast(`${form.mealPhotoFiles.length} meal photo(s) ready. Add details, then Log.`);
 });
 $("#entry-form").addEventListener("click", (event) => {
@@ -2314,11 +2333,34 @@ $("#entry-form").addEventListener("click", (event) => {
   renderPendingPhotos(form); saveQuickDraft();
 });
 
+$("#restaurant-meal-photo").addEventListener("change", event => {
+  const files = [...event.target.files];
+  event.target.value = "";
+  if (!files.length) return;
+  if ($("#quick-entry").value.trim() || state.photo || quickLogSubmitting) {
+    toast("Finish or clear your existing Log draft before starting a restaurant meal.");
+    return;
+  }
+  const form = $("#entry-form");
+  try { addMealPhotos(form, {}, files); }
+  catch (error) { toast(error.message); return; }
+  state.photo = form.mealPhotoFiles[0];
+  $("#meal-label").value = defaultMealLabel();
+  resetQuickEntryDate();
+  showAppView("log");
+  saveQuickDraft();
+  $("#quick-entry").focus();
+  toast("Meal photo ready. Add what you ate, then select Log.");
+});
+
 function clearCoachPhoto() {
   state.coachPhoto = null;
   $("#coach-photo-input").value = "";
   $("#coach-photo-name").textContent = "No photo selected.";
+  $("#clear-coach-photo").hidden = true;
 }
+
+$("#clear-coach-photo").addEventListener("click", clearCoachPhoto);
 
 function clearRestaurantLocation() {
   state.restaurantLocation = null;
@@ -2376,17 +2418,20 @@ $("#coach-photo-input").addEventListener("change", (event) => {
     return;
   }
   state.coachPhoto = file;
+  $("#clear-coach-photo").hidden = !file;
   $("#coach-photo-name").textContent = file ? `${file.name} ready` : "No photo selected.";
-  if (file) toast("Fridge or pantry photo ready for private analysis.");
+  if (file) toast(state.coachMode === "restaurant" ? "Menu photo ready." : "Fridge or pantry photo ready.");
 });
 
 function openCoachAction(mode) {
   showAppSubview("plan", "tool");
+  if (state.coachMode !== mode) clearCoachPhoto();
   state.coachMode = mode;
   state.restaurantPlan = null;
   const restaurantMode = mode === "restaurant";
   const recipeMode = mode === "recipe";
-  if (restaurantMode || recipeMode) clearCoachPhoto(); else clearRestaurantLocation();
+  if (!restaurantMode) clearRestaurantLocation();
+  $("#restaurant-menu-text").value = "";
   $("#coach-action-title").textContent = restaurantMode ? "Restaurant Mode" : recipeMode ? "Recreate a Favorite Meal · Beta" : "Plan Your Next Meal";
   $("#coach-action-prompt").textContent = restaurantMode
     ? "For local results, start with your ZIP or ZIP+4. Then enter a restaurant, menu item, or what you are considering ordering."
@@ -2398,7 +2443,10 @@ function openCoachAction(mode) {
     : recipeMode
       ? "e.g. grilled chicken with garlic cream sauce and roasted vegetables"
       : "e.g. 30 minutes, cooking for two, something low carb";
-  $("#coach-photo-field").hidden = restaurantMode || recipeMode;
+  $("#coach-photo-field").hidden = recipeMode;
+  $("#restaurant-menu-inputs").hidden = !restaurantMode;
+  $("#coach-photo-title").textContent = restaurantMode ? "Menu photo" : "Optional fridge or pantry photo";
+  $("#coach-photo-help").textContent = restaurantMode ? "Use a readable menu page for this location." : "Show Meal Daddy what ingredients are available.";
   $("#restaurant-location-field").hidden = !restaurantMode;
   $("#recipe-options").hidden = !recipeMode;
   if (recipeMode) {
@@ -2457,13 +2505,14 @@ function renderRestaurantPlan(rawPlan) {
       const published = option.evidence_type === "restaurant_published" && sourceUrl;
       return `<article class="restaurant-choice">
         <span class="restaurant-choice-letter" aria-hidden="true">${restaurantChoiceLetters[index]}</span>
-        <div class="restaurant-choice-main"><span>${escapeHtml(restaurantFitLabels[index])}</span><h3>${escapeHtml(restaurantName)}</h3>${address ? `<div class="restaurant-address"><button type="button" data-copy-restaurant-address="${escapeHtml(address)}">Copy</button><small>${escapeHtml(address)}</small>${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer">Maps</a>` : ""}</div>` : ""}<h4>${escapeHtml(String(option.title || `Option ${restaurantChoiceLetters[index]}`))}</h4><p>${escapeHtml(conciseOrder)}</p></div>
-        ${substitutions.length ? `<ul class="restaurant-substitutions" aria-label="Accepted substitutions">${substitutions.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>` : ""}
-        <div class="restaurant-choice-metrics"><span><strong>${formatEstimateNumber(option.calories)} cal</strong>Energy</span><span><strong>${formatEstimateNumber(option.protein_g)}g</strong>Protein</span><span><strong>${formatEstimateNumber(option.net_carbs_g)}g</strong>Net carbs</span><span><strong>${formatEstimateNumber(option.fiber_g)}g</strong>Fiber</span></div>
+        <div class="restaurant-choice-main"><span>${option.carbs_unverified ? "Possible choice · confirm carbs" : escapeHtml(restaurantFitLabels[index])}</span><h3>${escapeHtml(restaurantName)}</h3>${address ? `<div class="restaurant-address"><button type="button" data-copy-restaurant-address="${escapeHtml(address)}">Copy</button><small>${escapeHtml(address)}</small>${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer">Maps</a>` : ""}</div>` : ""}<h4>${escapeHtml(String(option.title || `Option ${restaurantChoiceLetters[index]}`))}</h4><p>${escapeHtml(conciseOrder)}</p></div>
+        ${substitutions.length ? `<div><strong>Ask about these changes</strong><ul class="restaurant-substitutions" aria-label="Modifications to ask about">${substitutions.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></div>` : ""}
+        <div class="restaurant-choice-metrics"><span><strong>${formatEstimateNumber(option.calories)} cal</strong>Energy</span><span><strong>${formatEstimateNumber(option.protein_g)}g</strong>Protein</span><span><strong>${option.carbs_unverified ? "Unverified" : formatEstimateNumber(option.net_carbs_g) + "g"}</strong>Net carbs</span><span><strong>${formatEstimateNumber(option.fiber_g)}g</strong>Fiber</span></div>
+        <p><strong>Portion to eat:</strong> ${escapeHtml(String(option.serving || "One order"))}</p>
         <p class="restaurant-choice-why">${escapeHtml(String(option.why || ""))}</p>
-        <p class="restaurant-choice-source">${published ? `Restaurant-published values · <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">view source</a>` : "Meal Daddy estimate · published values were not confirmed"}</p>
-        <button class="button button-quiet" type="button" data-review-restaurant-option="${index}">Add photos / review ${restaurantChoiceLetters[index]}</button>
-        <button class="button" type="button" data-log-restaurant-option="${index}">Add ${restaurantChoiceLetters[index]} to Today’s Entries</button>
+        <p class="restaurant-choice-source">${sourceUrl ? `<a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">View this location’s menu</a>${option.menu_checked_on ? " · checked " + escapeHtml(option.menu_checked_on) : ""}` : option.menu_source === "photo" ? "From your menu photo" : "From your pasted menu"} · ${published ? "Published nutrition" : "Estimated nutrition"}</p>
+        <button class="button button-quiet" type="button" data-review-restaurant-option="${index}">Review / photograph ${restaurantChoiceLetters[index]}</button>
+        ${option.carbs_unverified ? '<p>Confirm the crust label and portion before logging carbs.</p>' : `<button class="button" type="button" data-log-restaurant-option="${index}">Add ${restaurantChoiceLetters[index]} to Today’s Entries</button>`}
       </article>`;
     }).join("")}
     <p class="restaurant-plan-note">Nutrition varies by location, preparation, portion, and substitutions. Choosing an option adds the customized order to Today’s Entries. You can save it as a favorite from the entry afterward.</p>
@@ -2565,21 +2614,27 @@ $("#coach-action-result").addEventListener("submit", async (event) => {
 $("#coach-action-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const enteredContext = $("#coach-action-context").value.trim();
-  if (["restaurant", "recipe"].includes(state.coachMode) && !enteredContext) {
+  const menuText = state.coachMode === "restaurant" ? $("#restaurant-menu-text").value.trim() : "";
+  const hasMenu = state.coachMode === "restaurant" && (state.coachPhoto || menuText);
+  if (hasMenu && state.coachPhoto && menuText) {
+    toast("Use one menu source at a time. Clear the pasted names or remove the menu photo.");
+    return;
+  }
+  if (["restaurant", "recipe"].includes(state.coachMode) && !enteredContext && !hasMenu) {
     toast(state.coachMode === "recipe" ? "Describe the favorite meal you want to recreate." : "Enter a restaurant, type of food, or what you want help ordering.");
     return;
   }
-  if (!enteredContext && !state.coachPhoto) {
+  if (!enteredContext && !state.coachPhoto && !menuText) {
     toast("Add a few details or a fridge or pantry photo so Meal Daddy can help.");
     return;
   }
-  const context = enteredContext || "Use my fridge or pantry photo to suggest my next meal.";
+  const context = enteredContext || (hasMenu ? "Restaurant" : "Use my fridge or pantry photo to suggest my next meal.");
   const button = $("#run-coach-action");
   const status = $("#coach-action-status");
   const result = $("#coach-action-result");
   button.disabled = true;
   status.textContent = state.coachMode === "restaurant"
-    ? "Reviewing your options..."
+    ? (hasMenu ? "Reading your menu…" : "Checking the menu for this location…")
     : state.coachMode === "recipe"
       ? "Checking saved recipes and building your personalized recreation..."
     : state.coachPhoto
@@ -2589,7 +2644,7 @@ $("#coach-action-form").addEventListener("submit", async (event) => {
   result.hidden = true;
   let photoPath = "";
   try {
-    if (state.coachMode === "dinner" && state.coachPhoto) {
+    if (state.coachMode !== "recipe" && state.coachPhoto) {
       const preparedPhoto = await preparePrivateImage(state.coachPhoto);
       const safeName = preparedPhoto.name.replace(/[^a-z0-9._-]/gi, "-");
       photoPath = `${user.id}/coach-${crypto.randomUUID()}-${safeName}`;
@@ -2611,6 +2666,7 @@ $("#coach-action-form").addEventListener("submit", async (event) => {
         detailLevel: recipeMode ? detailLevel : undefined,
         searchCurrent: recipeMode ? $("#recipe-search-current").checked : undefined,
         photoPath,
+        menuText,
         location: state.coachMode === "restaurant" ? state.restaurantLocation : null,
         nutritionContext: {
           calories: Math.round(state.currentTotals.calories),
@@ -2629,9 +2685,7 @@ $("#coach-action-form").addEventListener("submit", async (event) => {
     if (error || (!data?.guidance && !data?.restaurantPlan && !data?.recipePlan)) {
       const failure = error ? await readFunctionFailure(error) : { message: "" };
       const baseMessage = data?.error || failure.message || error?.message || "Meal Daddy could not generate guidance right now.";
-      status.textContent = state.coachMode === "restaurant"
-        ? `${baseMessage} Begin the description with your ZIP or ZIP+4, followed by the restaurant or request, and retry.`
-        : baseMessage;
+      status.textContent = baseMessage;
       return;
     }
     status.hidden = true;
@@ -2645,17 +2699,22 @@ $("#coach-action-form").addEventListener("submit", async (event) => {
       state.restaurantPlan = null;
       result.textContent = data.guidance;
     }
+    if (state.coachMode === "restaurant" && data.nutritionReference) {
+      const ref = data.nutritionReference, url = safeRestaurantSourceUrl(ref.url);
+      if (url) {
+        const note = document.createElement("p"), link = document.createElement("a");
+        link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = ref.label;
+        note.append(document.createTextNode(ref.text + " "), link); result.append(note);
+      }
+    }
     result.hidden = false;
-    clearCoachPhoto();
-    clearRestaurantLocation();
+    if (!data.menuUnavailable) { clearCoachPhoto(); clearRestaurantLocation(); }
   } catch (error) {
     const baseMessage = error?.message || "Meal Daddy could not generate guidance right now.";
-    status.textContent = state.coachMode === "restaurant"
-      ? `${baseMessage} Begin the description with your ZIP or ZIP+4, followed by the restaurant or request, and retry.`
-      : baseMessage;
+    status.textContent = baseMessage;
   } finally {
     if (photoPath) {
-      const { error: removeError } = await supabase.storage.from("meal-photos").remove(uploadedPhotoPaths);
+      const { error: removeError } = await supabase.storage.from("meal-photos").remove([photoPath]);
       if (removeError) console.warn("Temporary coach photo cleanup failed.", removeError);
     }
     button.disabled = false;
@@ -2678,14 +2737,48 @@ function originalEstimateForAdjustment(estimate = {}) {
   const source = priorOriginal && typeof priorOriginal === "object" ? priorOriginal : estimate;
   const copy = JSON.parse(JSON.stringify(source));
   delete copy.leftover_adjustment;
-  return copy;
+  return { ...copy, ...photoMetadata(estimate) };
+}
+
+let leftoverSession = 0;
+let comparingLeftovers = false;
+let leftoverAttempted = false;
+let selectedAfterPath = "";
+let leftoverSaving = false;
+let leftoverPercentEntered = false;
+
+function setLeftoverComparing(busy) {
+  comparingLeftovers = busy;
+  $("#analyze-leftovers").disabled = busy;
+  $("#leftover-analysis-form").setAttribute("aria-busy", String(busy));
+  for (const field of $("#leftover-analysis-form").querySelectorAll('input[type="file"], textarea')) {
+    field.disabled = busy;
+  }
+}
+
+function trackMealEditor(form, editButton) {
+  draftNavigation.open(`edit:${form.dataset.editForm}`, () => {
+    saveOpenEditDrafts();
+    form.hidden = true;
+    editButton.hidden = false;
+  });
 }
 
 function closeLeftoverAdjustment(preserveDraft = true, fromBack = false) {
-  if ($("#leftover-adjustment").hidden) return;
+  if ($("#leftover-adjustment").hidden || leftoverSaving) return;
   if (preserveDraft) saveLeftoverDraft();
-  if (!fromBack) draftNavigation.close("leftover");
+  leftoverSession++;
+  setLeftoverComparing(false);
+  const editor = preserveDraft && $(`[data-edit-form="${state.leftoverEntryId}"]`);
+  const editButton = editor && $(`[data-edit-entry="${state.leftoverEntryId}"]`);
   $("#leftover-adjustment").hidden = true;
+  if (editor && editButton) {
+    trackMealEditor(editor, editButton);
+    editor.hidden = false;
+    editButton.hidden = true;
+  } else if (!fromBack) {
+    draftNavigation.close("leftover");
+  }
   document.body.classList.remove("modal-open");
   $("#leftover-analysis-form").reset();
   $("#leftover-review-form").reset();
@@ -2698,15 +2791,31 @@ function closeLeftoverAdjustment(preserveDraft = true, fromBack = false) {
   state.leftoverEntryId = null;
   state.leftoverPhoto = null;
   state.leftoverAnalysis = null;
-  state.leftoverReturnFocus?.focus();
+  if (editor) editor.querySelector("[data-adjust-leftovers]")?.focus();
+  else state.leftoverReturnFocus?.focus();
   state.leftoverReturnFocus = null;
 }
 
-async function openLeftoverAdjustment(entry, trigger) {
+function matchesPortionDraft(snapshot, current) {
+  if (!snapshot || !current) return false;
+  if (snapshot === JSON.stringify(current)) return true;
+  // JSONB may return the same saved meal with its object keys in a different order.
+  const sortKeys = (_key, value) => value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value;
+  try { return JSON.stringify(JSON.parse(snapshot), sortKeys) === JSON.stringify(current, sortKeys); }
+  catch { return false; }
+}
+
+async function openLeftoverAdjustment(entry, trigger, existingPath = "") {
   if (!hasCurrentCoreMembership()) {
     toast("Second-photo portion correction requires an active membership.");
     return;
   }
+  const session = ++leftoverSession;
+  leftoverAttempted = false;
+  leftoverPercentEntered = false;
+  selectedAfterPath = existingPath || entry.nutrition_estimate.after_photo_path || "";
+  setLeftoverComparing(false);
   draftNavigation.open("leftover", () => closeLeftoverAdjustment(true, true));
   state.leftoverEntryId = entry.id;
   state.leftoverPhoto = null;
@@ -2719,43 +2828,61 @@ async function openLeftoverAdjustment(entry, trigger) {
   $("#leftover-photo-name").textContent = "No photo selected.";
   $("#leftover-analysis-status").textContent = "";
   $("#leftover-review-status").textContent = "";
-  const hasOriginalPhoto = typeof originalEstimateForAdjustment(entry.nutrition_estimate).photo_path === "string";
+  const hasOriginalPhoto = mealPhotoPaths(originalEstimateForAdjustment(entry.nutrition_estimate)).length > 0;
   $("#leftover-adjustment-intro").textContent = hasOriginalPhoto
-    ? `Take a second photo of what remains from ${entry.description}. Meal Daddy will compare it with the original photo.`
-    : `Take a photo of what remains from ${entry.description}. No original photo is attached, so add a short note and carefully review the percentages.`;
+    ? `Take or choose an after-meal photo of what remains from ${entry.description}. Selecting the photo starts the comparison with your original photo.`
+    : `Take or choose a photo of what remains from ${entry.description}. No original photo is attached, so add a short note and carefully review the percentages.`;
   $("#leftover-adjustment").hidden = false;
   document.body.classList.add("modal-open");
   $("#leftover-photo-input").focus();
+  if (selectedAfterPath) $("#leftover-photo-name").textContent = "Saved after photo (leftovers)";
+  if (existingPath) {
+    $("#leftover-analysis-form").requestSubmit();
+    return;
+  }
   const draft = await mealDrafts.read(`leftover:${entry.id}`);
-  if (state.leftoverEntryId !== entry.id || $("#leftover-adjustment").hidden) return;
-  if (draft && draft.originalEstimate === JSON.stringify(entry.nutrition_estimate)) {
+  if (session !== leftoverSession || state.leftoverPhoto || $("#leftover-adjustment").hidden) return;
+  if (draft && matchesPortionDraft(draft.originalEstimate, entry.nutrition_estimate)) {
     state.leftoverPhoto = draft.photo || null;
+    selectedAfterPath = draft.selectedAfterPath || (state.leftoverPhoto ? "" : selectedAfterPath);
+    leftoverAttempted = Boolean(draft.comparisonAttempted);
     $("#leftover-context").value = draft.context || "";
-    $("#leftover-photo-name").textContent = state.leftoverPhoto ? `${state.leftoverPhoto.name} restored` : "No photo selected.";
+    $("#leftover-photo-name").textContent = state.leftoverPhoto ? `${state.leftoverPhoto.name} restored` : selectedAfterPath ? "Saved after photo (leftovers)" : "No photo selected.";
     if (draft.analysis) {
       state.leftoverAnalysis = draft.analysis;
       renderLeftoverReview(entry, draft.analysis);
-      $("#leftover-overall-percent").value = draft.percentage;
+      leftoverPercentEntered = draft.percentageEntered === true;
+      const percent = $("#leftover-overall-percent");
+      if (draft.percentage !== undefined && (percent.value !== "" || leftoverPercentEntered || Number(draft.percentage) > 0)) {
+        percent.value = draft.percentage;
+      }
       for (const input of document.querySelectorAll("[data-leftover-component]")) {
         const saved = draft.componentPercentages?.[input.dataset.leftoverComponent];
         if (saved !== undefined) input.value = saved;
       }
     }
-    toast("Your unfinished portion review was restored. Nothing was applied.");
+    if (state.leftoverPhoto && !draft.analysis && !leftoverAttempted) {
+      $("#leftover-analysis-form").requestSubmit();
+    } else {
+      toast("Your unfinished portion review was restored.");
+    }
   }
 }
 
 function renderLeftoverReview(entry, analysis) {
   const base = originalEstimateForAdjustment(entry.nutrition_estimate);
-  const overall = Math.round(clampPercent(analysis.overall_percent_eaten));
+  const proposed = analysis.overall_percent_eaten;
+  const needsManualPortion = proposed == null || (analysis.confidence === "low" && Number(proposed) === 0);
+  const overall = needsManualPortion ? "" : Math.round(clampPercent(proposed));
+  leftoverPercentEntered = false;
   $("#leftover-overall-percent").value = overall;
-  $("#leftover-review-summary").textContent = `${analysis.summary || "Review the amount eaten before applying."} Confidence: ${analysis.confidence || "low"}.`;
+  $("#leftover-review-summary").textContent = `${analysis.summary || "Review the amount eaten before applying."} Confidence: ${analysis.confidence || "low"}.${needsManualPortion ? " Enter the percentage you ate to apply a correction." : ""}`;
   const components = Array.isArray(base.components) ? base.components : [];
   const suggestions = Array.isArray(analysis.component_adjustments) ? analysis.component_adjustments : [];
-  $("#leftover-components").hidden = components.length === 0;
+  $("#leftover-components").hidden = components.length < 2;
   $("#leftover-component-list").innerHTML = components.map((component, index) => {
     const suggestion = suggestions.find((item) => Number(item.component_index) === index);
-    const percent = Math.round(clampPercent(suggestion?.percent_eaten, overall));
+    const percent = needsManualPortion || components.length === 1 ? overall : Math.round(clampPercent(suggestion?.percent_eaten, overall));
     const note = String(suggestion?.note || "Review this visual estimate.");
     return `<label><span><strong>${escapeHtml(String(component.name || `Item ${index + 1}`))}</strong><small>${escapeHtml(note)}</small></span><span><input type="number" min="0" max="100" step="1" inputmode="numeric" value="${percent}" data-leftover-component="${index}" aria-label="Percent of ${escapeHtml(String(component.name || `item ${index + 1}`))} eaten" />%</span></label>`;
   }).join("");
@@ -2763,6 +2890,14 @@ function renderLeftoverReview(entry, analysis) {
   $("#leftover-review-form").hidden = false;
   $("#leftover-overall-percent").focus();
 }
+
+$("#leftover-overall-percent").addEventListener("input", (event) => {
+  const overall = event.target;
+  leftoverPercentEntered = true;
+  if (overall.value !== "" && overall.validity.valid) {
+    for (const field of document.querySelectorAll("[data-leftover-component]")) field.value = overall.value;
+  }
+});
 
 $("#leftover-photo-input").addEventListener("change", (event) => {
   const file = event.target.files[0] || null;
@@ -2774,9 +2909,14 @@ $("#leftover-photo-input").addEventListener("change", (event) => {
     $("#leftover-analysis-status").textContent = validationMessage;
     return;
   }
+  if (!file) return;
+  selectedAfterPath = "";
   state.leftoverPhoto = file;
+  state.leftoverAnalysis = null;
+  leftoverAttempted = false;
   saveLeftoverDraft();
-  $("#leftover-photo-name").textContent = state.leftoverPhoto ? `${state.leftoverPhoto.name || "After-meal photo"} ready` : "No photo selected.";
+  $("#leftover-photo-name").textContent = file ? `${file.name || "After-meal photo"} ready` : "No photo selected.";
+  if (file) $("#leftover-analysis-form").requestSubmit();
 });
 
 document.querySelectorAll("[data-close-leftover-adjustment]").forEach((button) => button.addEventListener("click", () => closeLeftoverAdjustment()));
@@ -2791,9 +2931,11 @@ $("#leftover-review-back").addEventListener("click", () => {
 
 $("#leftover-analysis-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (comparingLeftovers) return;
+  const session = leftoverSession;
   const entry = entryById(state.leftoverEntryId);
   const file = state.leftoverPhoto;
-  if (!entry || !file) {
+  if (!entry || (!file && !selectedAfterPath)) {
     $("#leftover-analysis-status").textContent = "Take or choose an after-meal photo first.";
     return;
   }
@@ -2802,49 +2944,85 @@ $("#leftover-analysis-form").addEventListener("submit", async (event) => {
     $("#leftover-analysis-status").textContent = validationMessage;
     return;
   }
-  const button = $("#analyze-leftovers");
-  button.disabled = true;
+  const context = $("#leftover-context").value.trim();
+  setLeftoverComparing(true);
+  leftoverAttempted = true;
+  saveLeftoverDraft();
   $("#leftover-analysis-status").textContent = "Comparing what was served with what remains...";
-  let photoPath = "";
+  const storage = supabase.storage.from("meal-photos");
+  let photoPath = selectedAfterPath;
+  const previous = entry.nutrition_estimate;
+  const newUpload = !photoPath;
   try {
-    const preparedPhoto = await preparePrivateImage(file);
-    const safeName = (preparedPhoto.name || "after-meal.jpg").replace(/[^a-z0-9._-]/gi, "-");
-    photoPath = `${user.id}/leftover-scan-${crypto.randomUUID()}-${safeName}`;
-    const { error: uploadError } = await supabase.storage.from("meal-photos").upload(photoPath, preparedPhoto, { upsert: false, contentType: preparedPhoto.type });
-    if (uploadError) throw uploadError;
+    if (!photoPath) {
+      const prepared = await preparePrivateImage(file);
+      if (session !== leftoverSession) return;
+      photoPath = `${user.id}/after-meal-${crypto.randomUUID()}.jpg`;
+      const { error } = await storage.upload(photoPath, prepared, { upsert: false, contentType: prepared.type });
+      if (error) throw error;
+    }
+    if (photoPath !== previous.after_photo_path) {
+      const attached = withAfterPhoto(previous, photoPath);
+      const {data, error} = await supabase.from("ledger_entries")
+        .update({nutrition_estimate: attached})
+        .eq("id", entry.id).eq("user_id", user.id).eq("status", "estimated")
+        .eq("description", entry.description).eq("nutrition_estimate", JSON.stringify(previous))
+        .select("id").maybeSingle();
+      if (!data || error) {
+        if (!error && newUpload) await storage.remove([photoPath]);
+        throw new Error(error?.message || "This meal changed while the photo was saving. Reopen Edit to use the current meal.");
+      }
+      for (const row of [...state.recentEntries, ...state.pendingEntries, ...state.entries]) {
+        if (row.id === entry.id) row.nutrition_estimate = attached;
+      }
+      const editor = $(`[data-edit-form="${entry.id}"]`);
+      if (editor) {
+        void showSavedPhotos(editor, attached, storage);
+        const review = editor.querySelector("[data-adjust-leftovers]");
+        if (review) review.textContent = "Review or replace after photo";
+      }
+      if (previous.after_photo_path?.startsWith(`${user.id}/after-meal-`)) {
+        void storage.remove([previous.after_photo_path]).catch(() => {});
+      }
+    }
+    if (session !== leftoverSession) return;
+    selectedAfterPath = photoPath;
+    state.leftoverPhoto = null;
+    $("#leftover-photo-name").textContent = "Saved after photo (leftovers)";
+    saveLeftoverDraft();
     const { data, error } = await invokeMemberAi("adjust-leftovers", {
       body: {
         entryId: entry.id,
         photoPath,
-        context: $("#leftover-context").value.trim()
+        context
       }
     });
     if (error || !data?.analysis) {
       const failure = error ? await readFunctionFailure(error) : { status: 0, message: data?.error || "" };
       throw Object.assign(new Error(failure.message || "The after-meal photo could not be analyzed."), { status: failure.status });
     }
+    if (session !== leftoverSession) return;
     state.leftoverAnalysis = data.analysis;
     renderLeftoverReview(entry, data.analysis);
     saveLeftoverDraft();
   } catch (error) {
+    if (session !== leftoverSession) return;
     if (error.status === 402) {
       $("#leftover-analysis-status").textContent = "An active Meal Daddy Core membership is required.";
     } else if (error.status === 429) {
-      $("#leftover-analysis-status").textContent = "This month's Core AI allowance has been reached.";
+      $("#leftover-analysis-status").textContent = error.message || "The comparison is temporarily unavailable. Try Compare photos again.";
     } else {
       $("#leftover-analysis-status").textContent = error.message || "The after-meal photo could not be analyzed.";
     }
   } finally {
-    if (photoPath) {
-      const { error: cleanupError } = await supabase.storage.from("meal-photos").remove(uploadedPhotoPaths);
-      if (cleanupError) console.warn("Temporary after-meal photo cleanup failed.", cleanupError);
-    }
-    button.disabled = false;
+    if (session === leftoverSession) setLeftoverComparing(false);
+
   }
 });
 
 $("#leftover-review-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (leftoverSaving) return;
   const entry = entryById(state.leftoverEntryId);
   const analysis = state.leftoverAnalysis;
   if (!entry || !analysis) return;
@@ -2854,7 +3032,7 @@ $("#leftover-review-form").addEventListener("submit", async (event) => {
   const componentInputs = [...document.querySelectorAll("[data-leftover-component]")];
   const componentPercentages = componentInputs.map((input) => ({
     component_index: Number(input.dataset.leftoverComponent),
-    percent_eaten: clampPercent(input.value, overallPercent)
+    percent_eaten: componentInputs.length === 1 || input.value === "" ? overallPercent : clampPercent(input.value, overallPercent)
   }));
   if (Array.isArray(adjusted.components) && adjusted.components.length && componentPercentages.length) {
     adjusted.components = adjusted.components.map((component, index) => {
@@ -2865,10 +3043,12 @@ $("#leftover-review-form").addEventListener("submit", async (event) => {
       });
       return scaled;
     });
+    const distinctPortions = new Set(componentPercentages.map((item) => item.percent_eaten));
     leftoverNutritionFields.forEach((field) => {
-      adjusted[field] = roundNutrition(adjusted.components.reduce((sum, component) => sum + Number(component[field] || 0), 0));
+      adjusted[field] = distinctPortions.size === 1 && typeof base[field] === "number"
+        ? roundNutrition(base[field] * componentPercentages[0].percent_eaten / 100)
+        : roundNutrition(adjusted.components.reduce((sum, component) => sum + Number(component[field] || 0), 0));
     });
-    const distinctPortions = new Set(componentPercentages.map((item) => Math.round(item.percent_eaten)));
     if (distinctPortions.size > 1) {
       const adjustedInflammationScore = weightedInflammationScore(adjusted.components);
       if (adjustedInflammationScore !== null) {
@@ -2894,23 +3074,33 @@ $("#leftover-review-form").addEventListener("submit", async (event) => {
     original_estimate: base
   };
   const saveButton = event.currentTarget.querySelector('button[type="submit"]');
+  leftoverSaving = true;
   saveButton.disabled = true;
+  $("#leftover-review-back").disabled = true;
   $("#leftover-review-status").textContent = "Applying your reviewed portions...";
-  const { data: updatedPortion, error } = await supabase
-    .from("ledger_entries")
-    .update({ nutrition_estimate: adjusted, status: "estimated" })
-    .eq("id", entry.id)
-    .eq("user_id", user.id)
-    .eq("nutrition_estimate", JSON.stringify(entry.nutrition_estimate))
-    .eq("description", entry.description).select("id").maybeSingle();
-  saveButton.disabled = false;
-  if (error || !updatedPortion) {
-    $("#leftover-review-status").textContent = error?.message || "This meal changed during the portion review. Reload it before applying your changes.";
+  try {
+    const { data: updatedPortion, error } = await supabase
+      .from("ledger_entries")
+      .update({ nutrition_estimate: adjusted, status: "estimated" })
+      .eq("id", entry.id)
+      .eq("user_id", user.id)
+      .eq("nutrition_estimate", JSON.stringify(entry.nutrition_estimate))
+      .eq("description", entry.description).select("id").maybeSingle();
+    if (error || !updatedPortion) {
+      $("#leftover-review-status").textContent = error?.message || "This meal changed during the portion review. Reload it before applying your changes.";
+      return;
+    }
+  } catch (error) {
+    $("#leftover-review-status").textContent = error.message || "The correction could not be saved. Reopen the meal to check its portions.";
     return;
+  } finally {
+    leftoverSaving = false;
+    saveButton.disabled = false;
+    $("#leftover-review-back").disabled = false;
   }
-  await mealDrafts.remove(`leftover:${entry.id}`);
   closeLeftoverAdjustment(false);
-  await loadLedger();
+  await removeSavedDraft(`leftover:${entry.id}`);
+  await refreshLedgerAfterSave();
   toast("Meal updated to the amount you ate. Open Edit to review or undo the correction.");
 });
 
@@ -2972,13 +3162,21 @@ $("#ledger-list").addEventListener("click", async (event) => {
     toast(existingFood ? "Review the changes, then update the existing favorite." : "Review the meal, then save it to My Foods.");
     return;
   }
+  const markAfter = event.target.closest("[data-use-saved-after]");
+  if (markAfter) {
+    const entry = entryById(markAfter.closest("[data-edit-form]").dataset.editForm);
+    const index = Number(markAfter.dataset.useSavedAfter);
+    const path = mealPhotoPaths(entry?.nutrition_estimate)[index];
+    if (index > 0 && path) await openLeftoverAdjustment(entry, markAfter, path);
+    return;
+  }
   if (adjustButton) {
     const entry = entryById(adjustButton.dataset.adjustLeftovers);
     if (entry) openLeftoverAdjustment(entry, adjustButton);
   }
   if (undoButton) {
     const entry = entryById(undoButton.dataset.undoLeftover);
-    const original = entry?.nutrition_estimate?.leftover_adjustment?.original_estimate;
+    const original = entry?.nutrition_estimate?.leftover_adjustment?.original_estimate && originalEstimateForAdjustment(entry.nutrition_estimate);
     if (!entry || !original || !window.confirm("Undo the after-meal portion correction and restore the original estimate?")) return;
     undoButton.disabled = true;
     const { data: restoredPortion, error } = await supabase
@@ -2998,11 +3196,7 @@ $("#ledger-list").addEventListener("click", async (event) => {
   }
   if (editButton) {
     const editForm = $(`[data-edit-form="${editButton.dataset.editEntry}"]`);
-    draftNavigation.open(`edit:${editButton.dataset.editEntry}`, () => {
-      saveOpenEditDrafts();
-      editForm.hidden = true;
-      editButton.hidden = false;
-    });
+    trackMealEditor(editForm, editButton);
     delete editForm.dataset.draftTouched;
     editForm.hidden = false;
     const draft = await mealDrafts.read(`edit:${editButton.dataset.editEntry}`);
@@ -3050,7 +3244,7 @@ $("#ledger-list").addEventListener("click", async (event) => {
       deleteButton.textContent = "Delete entry";
       return;
     }
-    const photoPaths = mealPhotoPaths(entry.nutrition_estimate).filter(path => path.startsWith(`${user.id}/`) && !path.includes('..'));
+    const photoPaths = [...mealPhotoPaths(entry.nutrition_estimate), entry.nutrition_estimate?.after_photo_path].filter(path => typeof path === "string" && path.startsWith(`${user.id}/`) && !path.includes('..'));
     if (photoPaths.length) await supabase.storage.from('meal-photos').remove(photoPaths);
     await loadLedger();
     toast("Entry deleted. You can log it again whenever you’re ready.");
@@ -3672,10 +3866,11 @@ function saveQuickDraft() {
 function saveLeftoverDraft() {
   const entry = entryById(state.leftoverEntryId);
   if (!entry || $("#leftover-adjustment").hidden) return;
+  if (!state.leftoverPhoto && !state.leftoverAnalysis && !leftoverAttempted && !$("#leftover-context").value.trim()) return;
   void mealDrafts.save(`leftover:${entry.id}`, {
     originalEstimate: JSON.stringify(entry.nutrition_estimate),
-    photo: state.leftoverPhoto, context: $("#leftover-context").value,
-    analysis: state.leftoverAnalysis, percentage: $("#leftover-overall-percent").value,
+    photo: state.leftoverPhoto, selectedAfterPath, comparisonAttempted: leftoverAttempted, context: $("#leftover-context").value,
+    analysis: state.leftoverAnalysis, percentage: $("#leftover-overall-percent").value, percentageEntered: leftoverPercentEntered,
     componentPercentages: Object.fromEntries([...document.querySelectorAll("[data-leftover-component]")].map((input) => [input.dataset.leftoverComponent, input.value]))
   }).catch(() => toast("This portion draft could not be fully saved. Keep this page open to preserve the photo."));
 }
@@ -3745,6 +3940,10 @@ async function restoreQuickDraft() {
   restoringDraft = false;
   toast(state.photo ? "Your unfinished draft and photo were restored. Nothing was submitted." : "Your unfinished draft was restored. Nothing was submitted.");
 }
+
+// Opening MealDaddy favors fast logging unless a trusted in-app return view was supplied.
+const requestedAppView = new URLSearchParams(location.search).get("view");
+showAppView(appViews.has(requestedAppView) ? requestedAppView : new URLSearchParams(location.search).has("plan") || new URLSearchParams(location.search).has("checkout") ? "enrollment" : "log", { focus: false });
 
 try {
   await restoreQuickDraft();

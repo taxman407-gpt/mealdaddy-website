@@ -14,7 +14,9 @@ const packages=names.map(name=>{
  for(let i=0;i<files.length;i++)for(const match of files[i].content.matchAll(/(?:from\s*|import\s*)['"](\.[^'"]+)['"]/g)){
   const path=normalize(join(dirname(files[i].name),match[1]));
   if(files.some(file=>file.name===path))continue;
-  const dependency=shared.find(file=>file.name===path);
+  const dependency=shared.find(file=>file.name===path) ?? (path.startsWith(name+'/')
+    ? {name:path,content:readFileSync(join('supabase/functions',path),'utf8')}
+    : null);
   if(!dependency)throw new Error(`Missing dependency ${path}`);files.push(dependency);
  }
  return {name:['beta-access','process-beta-invitation-email'].includes(name)?name:`beta-${name}`,entrypoint_path:`${name}/index.ts`,verify_jwt:!['founding-availability','process-beta-invitation-email'].includes(name),files};

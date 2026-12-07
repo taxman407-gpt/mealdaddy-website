@@ -56,6 +56,13 @@ write('account.html',account);
 
 write('auth.html',read('auth.html').replace('Sign in to open your daily ledger, profile, and plans.','Use your regular MealDaddy login. New testers must use the email Steve approved.').replace('Creating an account does not require payment information. Stripe is used only if you later choose a paid membership.','Private beta access is complimentary. No payment information is required; checkout is disabled.').replace('href="../"','href="https://www.mealdaddy.ai/"'));
 
+// Testers can preview lifetime upgrades without entering any billing flow.
+for (const file of ['app.html', 'index.html']) {
+ const html=read(file).replace(/(<article[^>]+id="(?:standard-lifetime-offer|founding-offer)"[^>]*>)([\s\S]*?)(<\/article>)/g,
+  (_,opening,body,closing)=>opening+body.replace(/<(?:a|button) class="button [^"]+"[^>]*>[^<]*<\/(?:a|button)>/,
+   '<a class="button button-primary full-button" href="./test-lab.html#lifetime-upgrade">Try a simulated upgrade</a>')+closing);
+ write(file,html);
+}
 // No synthetic inventory in the real beta, and no calls to production billing endpoints.
 write('founding-license.js',read('founding-license.js').replace("supabase.functions.invoke('founding-availability'", "supabase.functions.invoke('beta-founding-availability'"));
 write('register-sw.js','// Service workers are disabled for the private beta.\n');

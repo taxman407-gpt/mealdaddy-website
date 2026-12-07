@@ -46,7 +46,8 @@ const plan = normalizeRestaurantPlan({
 assert.ok(plan);
 assert.deepEqual(plan.options.map((option) => option.label), ["A", "B", "C"]);
 assert.deepEqual(plan.options.map((option) => option.fit), ["Best fit", "Balanced choice", "Treat option"]);
-assert.equal(normalizeRestaurantPlan({ options: rawOptions.slice(0, 2) }), null);
+assert.equal(normalizeRestaurantPlan({ options: rawOptions.slice(0, 2) }).options.length, 2);
+assert.equal(normalizeRestaurantPlan({ options: [] }), null);
 assert.equal(safeRestaurantSourceUrl("javascript:alert(1)"), "");
 assert.equal(safeRestaurantSourceUrl("http://example.com/nutrition"), "");
 assert.equal(safeRestaurantSourceUrl("https://example.com/nutrition"), "https://example.com/nutrition");
@@ -78,3 +79,9 @@ assert.match(ledgerEntry.nutrition_estimate.source_url, /^https:/);
 assert.match(ledgerEntry.nutrition_estimate.restaurant_address, /100 Main Street/);
 
 console.log("Restaurant recommendation and favorite-meal checks passed.");
+
+const partial = { ...plan.options[0], serving: "Half of one 10-inch pizza", carbs_g: 24, net_carbs_g: 20 };
+assert.equal(restaurantOptionToSavedFood(plan,partial).serving_description, partial.serving);
+const partialEntry = restaurantOptionToLedgerEntry(plan,partial);
+assert.ok(partialEntry.description.includes(partial.serving));
+assert.equal(partialEntry.nutrition_estimate.net_carbs_g, 20);

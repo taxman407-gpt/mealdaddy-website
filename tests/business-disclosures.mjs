@@ -9,8 +9,8 @@ for(const file of ['app/index.html','app/app.html']) {
  for(const key of ['core_lifetime','byo_lifetime'])assert.ok(html.includes(`${dollars(membershipPlans[key].maintenanceCents)}/year`),`${file} maintenance differs from checkout`);
 }
 for(const plan of Object.values(membershipPlans))assert.ok(terms.includes(dollars(plan.amountCents)));
-assert.ok(terms.includes(`BYOK ${dollars(membershipPlans.byo_lifetime.maintenanceCents)}`));
-assert.ok(terms.includes('60 days advance notice'));assert.ok(terms.includes('without paying for skipped years'));assert.ok(terms.includes('does not renew automatically'));
+assert.ok(terms.includes(`${dollars(membershipPlans.byo_lifetime.maintenanceCents)} for BYOK`));
+assert.ok(terms.includes('60 days’ notice'));assert.ok(terms.includes('renews automatically on your third purchase anniversary'));assert.ok(terms.includes('unused portion of your current paid month'));
 assert.ok(!terms.includes('Coming soon'));assert.ok(terms.includes('15%'));assert.ok(terms.includes('7.5%'));assert.ok(terms.includes('$5 per billing month'));
 const privacy=readFileSync('privacy.html','utf8');for(const provider of ['OpenAI','Anthropic','Google Gemini'])assert.ok(privacy.includes(provider));
 assert.ok(privacy.includes('device storage does not mean the key never leaves the device'));assert.ok(privacy.includes('can be stored in your protected account'));

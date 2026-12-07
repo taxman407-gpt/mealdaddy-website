@@ -8,6 +8,7 @@ for(const page of ['terms','privacy','health-disclaimer']) {
  const target=first.headers.get('location');const canonical=await worker.fetch(new Request(target),env);assert.equal(canonical.status,200);assert.equal(await canonical.text(),'Legal document');assert.equal(canonical.headers.get('x-robots-tag'),'noindex, nofollow, noarchive');
  const trailing=await worker.fetch(new Request(`${origin}/${page}/`),env);assert.equal(trailing.status,200);
 }
+assert.equal((await worker.fetch(new Request(origin+'/styles.css?v=beta'),env)).status,200);
 const previous=assetCalls;
 for(const path of ['/terms.js','/terms-secret','/privacy.json','/supabase/config.toml','/.env','/docs/private.md'])assert.equal((await worker.fetch(new Request(origin+path),env)).status,404);
 assert.equal(assetCalls,previous,'Disallowed paths never reach asset storage');
