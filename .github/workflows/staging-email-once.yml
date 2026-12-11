@@ -1,0 +1,35 @@
+name: Independent staging email delivery check
+on:
+  push:
+    branches: [validation/staging-auth-email-20261211-c7e4]
+permissions: {}
+jobs:
+  test:
+    if: github.run_attempt == 1 && github.event.before == 'f724bafee9d6745db59ba5290fc1ac1097f28773'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Request the two authorized staging emails
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {randomBytes} from "node:crypto";
+          import {setTimeout as delay} from "node:timers/promises";
+          const url="https://dkirmzthyynogkkaacmj.supabase.co/auth/v1/";
+          const email="contact+md-stage-1211-c7e4@mealdaddy.ai";
+          const key="sb_publishable_BA5UflL2nBvpSuNfoOLdgQ_geHnSjBV";
+          async function request(path,body) {
+            const res = await fetch(url+path,{method:"POST",headers:{"content-type":"application/json",apikey:key},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
+            const data = await res.json().catch(()=>({}));
+            const code = String(data.error_code || data.code || "").replace(/[^a-zA-Z0-9_-]/g,"").slice(0,70);
+            console.log(path+" HTTP "+res.status+" "+code);
+            if(!res.ok) throw Error("The staging identity service did not accept "+path+".");
+            return data;
+          }
+          const user = await request("signup",{email,password:randomBytes(40).toString("base64url")+"Aa1!"});
+          if(user.access_token) console.log("Email confirmation is disabled for this signup.");
+          else console.log("Signup accepted. Inbox delivery still needs verification.");
+          await delay(65000);
+          await request("recover",{email});
+          console.log("Recovery request accepted. Inbox delivery still needs verification.");
+          NODE
