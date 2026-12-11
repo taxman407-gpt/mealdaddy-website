@@ -5,7 +5,7 @@ on:
 permissions: {}
 jobs:
   test:
-    if: github.run_attempt == 1 && github.event.before == 'f724bafee9d6745db59ba5290fc1ac1097f28773'
+    if: github.run_attempt == 1 && github.event.before == 'e7e54db3b79d9f8c3ec7715b91d4394ad50825e4'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -26,9 +26,8 @@ jobs:
             if(!res.ok) throw Error("The staging identity service did not accept "+path+".");
             return data;
           }
-          const user = await request("signup",{email,password:randomBytes(40).toString("base64url")+"Aa1!"});
-          if(user.access_token) console.log("Email confirmation is disabled for this signup.");
-          else console.log("Signup accepted. Inbox delivery still needs verification.");
+          await request("resend",{type:"signup",email});
+          console.log("Confirmation resend accepted for the verified test route.");
           await delay(65000);
           await request("recover",{email});
           console.log("Recovery request accepted. Inbox delivery still needs verification.");
