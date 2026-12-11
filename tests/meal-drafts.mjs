@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createMealDrafts } from '../app/meal-drafts.js';
 const values=new Map();
-const storage={setItem:(key,value)=>values.set(key,value),getItem:key=>values.get(key)||null,removeItem:key=>values.delete(key)};
+const storage={get length(){return values.size;},key:i=>[...values.keys()][i],setItem:(key,value)=>values.set(key,value),getItem:key=>values.get(key)||null,removeItem:key=>values.delete(key)};
 const a=createMealDrafts('a',{storage,indexedDB:null});
 const b=createMealDrafts('b',{storage,indexedDB:null});
 await a.save('meal',{description:'A',percentage:50,requestId:'keep-on-restore'});
@@ -29,3 +29,9 @@ const fallback = createMealDrafts('text-fallback', {storage,indexedDB:rejectedId
 await fallback.save('review',{decisions:[{choice:'correct',correction:'Diet Dr Pepper'}]});
 assert.equal((await fallback.read('review')).decisions[0].correction,'Diet Dr Pepper');
 await assert.rejects(fallback.save('photo',{photo:new File(['x'],'x.jpg')}), /cannot preserve draft photos/);
+
+await b.save('meal',{description:'other member'});
+await a.clearAll();
+assert.equal(await a.read('meal'),null);
+assert.equal(await a.read('photo'),null);
+assert.equal((await b.read('meal')).description,'other member');

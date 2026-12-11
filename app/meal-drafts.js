@@ -69,6 +69,29 @@ export function createMealDrafts(namespace, { storage = globalThis.localStorage,
         return saved || text;
       });
     },
+    clearAll() {
+      return serial(async () => {
+        // Use one bounded IDB range so other signed-in members' drafts survive.
+        const removeIndexedDrafts = async () => {
+          const db = await open();
+          if (!db) return;
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction('drafts', 'readwrite');
+            tx.objectStore('drafts').delete(IDBKeyRange.bound(prefix, prefix + '\uffff'));
+            tx.oncomplete = resolve;
+            tx.onabort = tx.onerror = () => reject(tx.error || new Error('Could not remove device drafts.'));
+          });
+        };
+        const removeTextDrafts = async () => {
+          for (let index = (storage?.length ?? 0) - 1; index >= 0; index--) {
+            const key = storage.key(index);
+            if (key?.startsWith(prefix)) storage.removeItem(key);
+          }
+        };
+        const results = await Promise.allSettled([removeTextDrafts(), removeIndexedDrafts()]);
+        if (results.some(result => result.status === 'rejected')) throw new Error('Device draft cleanup was incomplete.');
+      });
+    },
     remove(key) {
       try { storage?.setItem(prefix + key, JSON.stringify({ deleted: true, savedAt: Date.now() })); } catch {}
       return serial(async () => { try { if (await open()) await transact(key, 'delete'); } catch { /* Tombstone prevents stale text/photo restoration. */ } });

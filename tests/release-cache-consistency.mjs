@@ -7,7 +7,7 @@ const shellMatch = serviceWorker.match(/const SHELL = (\[[^;]+\]);/);
 assert.ok(shellMatch, "The service-worker shell manifest must be readable.");
 const shell = JSON.parse(shellMatch[1]);
 
-assert.match(serviceWorker, /mealdaddy-shell-release-20261206-15/);
+assert.match(serviceWorker, /mealdaddy-shell-release-20261211-privacy-1/);
 assert.match(read("worker.js"), /const release = "20261204-product-1"/);
 
 for (const page of ["app/index.html", "app/auth.html", "app/app.html", "app/account.html", "app/setup.html"]) {
@@ -18,8 +18,8 @@ for (const page of ["app/index.html", "app/auth.html", "app/app.html", "app/acco
 
 for (const [page, expectedScript] of [
   ["app/auth.html", "./auth.js?v=20261204-release-1"],
-  ["app/app.html", "./app.js?v=20261206-founding-3"],
-  ["app/account.html", "./account.js?v=20261206-founding-2"],
+  ["app/app.html", "./app.js?v=20261211-privacy-1"],
+  ["app/account.html", "./account.js?v=20261211-privacy-1"],
   ["app/setup.html", "./setup.js?v=20261206-founding-1"]
 ]) {
   const html = read(page);
