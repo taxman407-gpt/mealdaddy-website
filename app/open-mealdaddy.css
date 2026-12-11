@@ -1,0 +1,16 @@
+#app-already-open {
+  max-width: min(24rem, calc(100vw - 2rem));
+  box-sizing: border-box;
+  margin: auto;
+  padding: 1.5rem;
+  border: 1px solid #b6cec0;
+  border-radius: 1rem;
+  color: #173f35;
+  background: #fff;
+}
+#app-already-open::backdrop { background: rgb(14 35 28 / 45%); }
+#app-already-open h2 { margin: 0 0 .6rem; font-size: 1.4rem; }
+#app-already-open p { margin: 0 0 1rem; }
+#app-already-open form { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+#app-already-open button { padding: .65rem 1.2rem; border: 0; border-radius: 2rem; background: #146e63; color: white; font: inherit; font-weight: 700; cursor: pointer; }
+#app-already-open a { color: #146e63; text-decoration: underline; }

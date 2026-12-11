@@ -191,7 +191,7 @@ function renderSummary() {
       <h2 id="phone-shortcut-title">Add MealDaddy to your phone</h2>
       <p>This step is optional. Tap <strong>Finish setup</strong> below. Once your dashboard opens on your phone, save it to your Home Screen for one-tap meal logging.</p>
       <p><strong>iPhone (Safari)</strong> &mdash; Tap <strong>Share</strong> (or open the page menu to find it), then <strong>Add to Home Screen</strong>. Turn on <strong>Open as Web App</strong> if offered and tap <strong>Add</strong>.</p>
-      <p><strong>Android (Chrome)</strong> &mdash; Open the three-dot menu and choose <strong>Install app</strong> if offered. Some versions put it under <strong>Add to Home screen</strong>. Use the installed MealDaddy icon to return to your open app where supported. If Chrome offers only <strong>Create shortcut</strong>, it saves a browser bookmark.</p>
+      <p><strong>Android (Chrome)</strong> &mdash; Open the three-dot menu. Choose <strong>Install and create shortcut</strong>, then <strong>Install</strong>. On some versions, choose <strong>Add to Home screen</strong> or <strong>Install app</strong>. The installed icon can return you to your open MealDaddy session. <strong>Create shortcut</strong> saves a regular browser shortcut.</p>
     </aside>`);
 }
 

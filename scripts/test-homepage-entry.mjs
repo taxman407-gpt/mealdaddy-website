@@ -129,10 +129,17 @@ async function checkRelaunch() {
   for (const type of ["mousePressed","mouseReleased"]) {
     await home.call("Input.dispatchMouseEvent",{type,button:"left",clickCount:1,...point});
   }
-  await app.wait("document.hasFocus()");
+  await home.wait("document.visibilityState === 'hidden' || document.querySelector('#app-already-open')?.open || location.pathname === '/app/auth.html'");
+  assert.equal(await home.evalPage("location.pathname"),"/","An existing app must not silently open a second account screen.");
   assert.equal(await app.evalPage("document.querySelector('#coach-action-context').value"), "unfinished meal");
-  assert.equal(await home.evalPage("location.pathname"),"/");
-  console.log("Homepage returned to the existing browser tab with its unsaved input intact.");
+  if (await home.evalPage("document.querySelector('#app-already-open').open")) {
+    assert.equal(await home.evalPage("document.querySelector('#app-already-open a').getAttribute('href')"),"/app/auth.html");
+    await home.evalPage("document.querySelector('#app-already-open button').click()");
+    console.log("Browser reserved tab switching. The homepage detected the existing tab and kept its draft intact.");
+  } else {
+    assert.equal(await app.evalPage("document.hasFocus()"),true);
+    console.log("Homepage focused the existing browser tab with its draft intact.");
+  }
   await send("Target.closeTarget",{targetId:homeId});
   const manifestId = origin+"/app/";
   await send("PWA.install",{manifestId,installUrlOrBundleUrl:origin+"/app/app.html"});

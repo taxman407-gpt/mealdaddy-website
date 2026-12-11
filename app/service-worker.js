@@ -26,19 +26,20 @@ self.addEventListener("message", event => {
   if (home.origin !== self.location.origin || !["/", "/index.html"].includes(home.pathname)) return;
 
   event.waitUntil((async () => {
-    let focused = false;
+    let result = "none";
     try {
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       const app = windows.find(client => {
         const url = new URL(client.url);
-        return client.frameType === "top-level" && client.id !== sender.id &&
-          url.origin === home.origin && /^\/app\/(?:app|setup|account)(?:\.html)?$/.test(url.pathname);
+        return client.frameType !== "nested" && client.id !== sender.id &&
+          url.origin === home.origin && /^\/app\/(?:app|setup|account|adult-eligibility|auth)(?:\.html)?$/.test(url.pathname);
       });
+      if (app) result = "already-open";
       if (app && Date.now() < event.data.deadline) {
         await app.focus();
-        focused = true;
+        result = "focused";
       }
     } catch { /* The browser may reserve tab switching for its own controls. */ }
-    port.postMessage({ focused });
+    port.postMessage({ result });
   })());
 });
