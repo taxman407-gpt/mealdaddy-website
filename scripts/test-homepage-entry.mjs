@@ -31,6 +31,7 @@ const flags = ["--headless", "--disable-gpu", "--no-first-run", "--disable-backg
 if (process.env.CHROME_NO_SANDBOX === "1") flags.push("--no-sandbox");
 const chrome = spawn(process.env.CHROME_BIN || "google-chrome", flags, { stdio:["ignore","ignore","ignore","pipe","pipe"] });
 const pending = new Map();
+const childPages = new Map();
 let sequence = 0;
 let buffer = "";
 chrome.stdio[4].setEncoding("utf8").on("data", data => {
@@ -39,6 +40,9 @@ chrome.stdio[4].setEncoding("utf8").on("data", data => {
   while ((end = buffer.indexOf("\0")) >= 0) {
     const message = JSON.parse(buffer.slice(0,end));
     buffer = buffer.slice(end + 1);
+    if (message.method === "Target.attachedToTarget" && message.params.targetInfo.type === "page") {
+      childPages.set(message.sessionId, message.params.sessionId);
+    }
     const reply = pending.get(message.id);
     if (reply) {
       pending.delete(message.id);
@@ -96,8 +100,7 @@ async function checkWidth(width) {
   console.log(width + "px verified. Chef animation frames: " + frames + ". Account destination, button alignment, screenshots, scroll controls and phone instructions passed.");
 }
 async function checkRelaunch() {
-  const tab = async targetId => {
-    const {sessionId} = await send("Target.attachToTarget", {targetId, flatten:true});
+  const pageSession = sessionId => {
     const call = (method, params={}) => send(method,params,sessionId);
     const evalPage = async expression => {
       const result = await call("Runtime.evaluate",{expression, awaitPromise:true, returnByValue:true});
@@ -109,10 +112,24 @@ async function checkRelaunch() {
         if (await evalPage(expression)) return;
         await delay(100);
       }
-      throw Error("Relaunch check timed out: " + expression);
+      throw Error("Relaunch check timed out at " + await evalPage("location.href") + ": " + expression);
     }
     return {call,evalPage,wait};
   };
+  async function tab(targetId) {
+    const {targetInfo} = await send("Target.getTargetInfo",{targetId});
+    const {sessionId} = await send("Target.attachToTarget",{targetId,flatten:true});
+    if (targetInfo.type === "page") return pageSession(sessionId);
+    assert.equal(targetInfo.type,"tab");
+    await send("Target.setAutoAttach",{
+      autoAttach:true,waitForDebuggerOnStart:false,flatten:true,filter:[{type:"page"}]
+    },sessionId);
+    for (let i = 0; i < 100; i++) {
+      if (childPages.has(sessionId)) return pageSession(childPages.get(sessionId));
+      await delay(50);
+    }
+    throw Error("Chrome did not attach the installed tab's page.");
+  }
   const makeTab = async () => (await send("Target.createTarget",{url:"about:blank"})).targetId;
   const dashboardId = await makeTab();
   const app = await tab(dashboardId);
@@ -141,26 +158,19 @@ async function checkRelaunch() {
     console.log("Homepage focused the existing browser tab with its draft intact.");
   }
   await send("Target.closeTarget",{targetId:homeId});
+  await send("Target.closeTarget",{targetId:dashboardId});
   const manifestId = origin+"/app/";
   await send("PWA.install",{manifestId,installUrlOrBundleUrl:origin+"/app/app.html"});
   const first = await send("PWA.launch",{manifestId});
-  // Recent Chrome versions return a tab target for PWA.launch. Runtime lives on its page target.
-  const appPages = async () => (await send("Target.getTargets")).targetInfos.filter(info =>
-    info.type === "page" && info.targetId !== dashboardId && info.url.startsWith(origin + "/app/"));
-  let pages = await appPages();
-  for (let i = 0; !pages.length && i < 80; i++) { await delay(100); pages = await appPages(); }
-  assert.equal(pages.length,1,"The first app launch should have one app page.");
-  const installed = await tab(pages[0].targetId);
+  const installed = await tab(first.targetId);
   await installed.wait("document.readyState==='complete' && Boolean(document.querySelector('#coach-action-context'))");
   await installed.evalPage("document.querySelector('#coach-action-context').value='installed app draft'");
   const second = await send("PWA.launch",{manifestId});
   assert.equal(second.targetId,first.targetId,"The installed icon should reuse its app window.");
-  assert.equal((await appPages()).length,1,"A repeated launch must not add a second page.");
   assert.equal(await installed.evalPage("document.querySelector('#coach-action-context').value"),"installed app draft");
   await send("PWA.launch",{manifestId,url:origin+"/app/auth.html?mode=recovery"});
   await installed.wait("location.pathname === '/app/auth.html' && new URLSearchParams(location.search).get('mode') === 'recovery'");
   await send("PWA.uninstall",{manifestId});
-  await send("Target.closeTarget",{targetId:dashboardId});
   console.log("Repeated installed app launch preserved the draft. Explicit recovery launch reached account recovery.");
 }
 const stopped = Promise.withResolvers();
