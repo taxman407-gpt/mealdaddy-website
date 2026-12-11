@@ -41,6 +41,7 @@ jobs:
         run: |
           npm test
           node scripts/test-browser-contrast.mjs
+          node scripts/test-homepage-entry.mjs
           git diff --exit-code -- pnpm-lock.yaml
           git diff --check
       - name: Exercise Wrangler's automatic build without publishing

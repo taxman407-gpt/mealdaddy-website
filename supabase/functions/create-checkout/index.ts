@@ -1,3 +1,4 @@
+import { requireAdultEligibility } from "../_shared/adult-eligibility.mjs";
 import Stripe from "npm:stripe@18.5.0";
 import { createClient } from "npm:@supabase/supabase-js@2.54.0";
 import { requireConditionalMfa } from "../_shared/conditional-mfa.ts";
@@ -96,6 +97,8 @@ Deno.serve(async (request) => {
   const admin = createClient(supabaseUrl, serviceKey);
   const mfaResult = await requireConditionalMfa(admin, user.id, authHeader);
   if (!mfaResult.ok) return json({ error: mfaResult.error }, mfaResult.status);
+  const adult = await requireAdultEligibility(admin, user.id);
+  if (!adult.ok) return json({ error: adult.error }, adult.status);
   const { data: complimentaryGrant, error: grantError } = await admin
     .from("complimentary_access_grants")
     .select("status")

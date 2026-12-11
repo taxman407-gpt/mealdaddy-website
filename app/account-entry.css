@@ -1,0 +1,11 @@
+html { overflow-y:scroll; }
+.auth-page .marketing-nav { min-height:calc(64px + env(safe-area-inset-top,0px)); padding:calc(10px + env(safe-area-inset-top,0px)) calc(176px + env(safe-area-inset-right,0px)) 10px 16px; gap:12px; }
+.auth-page .marketing-nav .text-link { white-space:nowrap; }
+@media (max-width:510px) { .auth-page .marketing-nav .text-link { position:absolute; left:16px; top:calc(62px + env(safe-area-inset-top,0px)); } }
+#auth-form:has(#confirm-password-label[hidden]) #auth-submit { position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:calc(16px + env(safe-area-inset-right,0px));z-index:40;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:144px;min-width:144px;max-width:144px;height:44px;min-height:44px;padding:0 8px;margin:0;border:0;border-radius:999px;background:#146e63;color:#fff;font:700 15px/1.1 system-ui,sans-serif;white-space:nowrap;text-decoration:none;transform:none;transition:background-color .15s;cursor:pointer; }
+#auth-form:has(#confirm-password-label[hidden]) #auth-submit:hover { background:#0d554e; transform:none; }
+#auth-form:has(#confirm-password-label[hidden]) #auth-submit:focus-visible { outline:3px solid #f2a64a; outline-offset:2px; }
+.account-shortcut { margin:1.2rem 0 .4rem; border-top:1px solid #cbdcd4; border-bottom:1px solid #cbdcd4; color:#173f35; }
+    .account-shortcut summary { padding:14px 0; font-weight:750; cursor:pointer; }
+    .account-shortcut p { margin:0 0 14px; font-size:.94rem; line-height:1.5; }
+    .account-shortcut summary:focus-visible { outline:2px solid #146e63; outline-offset:2px; }

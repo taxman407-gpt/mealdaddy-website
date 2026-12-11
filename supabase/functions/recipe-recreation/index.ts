@@ -42,27 +42,16 @@ Deno.serve(async (request) => {
   const {data:profileRow}=await admin.from("profiles").select("diet_style,onboarding_data").eq("user_id",user.id).maybeSingle();
   const profile=profileRow?.onboarding_data||{};
   const personalContext={diet_style:profileRow?.diet_style||"",eating_styles:profile.eating_styles||[],goals:profile.primary_goals||[],foods_to_avoid:profile.foods_to_avoid||"",medical_restrictions:profile.medical_restrictions||"",foods_disliked:profile.foods_disliked||"",cooking_for:profile.cooking_for||"",appliances:profile.appliances||[]};
-  const genericSource=source.replace(/\b\d{5}(?:-\d{4})?\b/g,"").replace(/\s+/g," ").trim();
-  const sharedKey=await sha(JSON.stringify({provider:ai.provider,model:ai.modelFor(defaultModel),source:genericSource.toLowerCase(),detail,diet:personalContext.diet_style,styles:personalContext.eating_styles,goals:personalContext.goals,cooking_for:personalContext.cooking_for,appliances:personalContext.appliances}));
-  const requestKey=await sha(JSON.stringify({sharedKey,personalContext,search}));
+  // Free-text requests and personalized responses belong only to this member.
+  const requestKey=await sha(JSON.stringify({version:2,source,detail,search,personalContext,provider:ai.provider,model}));
   const {data:privateHit}=await admin.from("saved_recipes").select("id,recipe,use_count").eq("user_id",user.id).eq("request_key",requestKey).maybeSingle();
   if(privateHit){await admin.from("saved_recipes").update({use_count:Number(privateHit.use_count||0)+1,last_used_at:new Date().toISOString()}).eq("id",privateHit.id); return json({ok:true,recipePlan:privateHit.recipe,savedRecipeId:privateHit.id,cache:"private",aiCostMicros:0,beta:true});}
-  const hasSensitive=Boolean(String(personalContext.foods_to_avoid).trim()||String(personalContext.medical_restrictions).trim()||String(personalContext.foods_disliked).trim());
-  const {data:sharedHit}=await admin.from("shared_recipe_templates").select("recipe,use_count,expires_at").eq("cache_key",sharedKey).neq("beta_status","retired").maybeSingle();
-  const sharedFresh=sharedHit&&(!sharedHit.expires_at||new Date(sharedHit.expires_at)>new Date());
-  if(sharedFresh&&!hasSensitive&&!search){
-    const {data:saved}=await admin.from("saved_recipes").upsert({user_id:user.id,request_key:requestKey,source_description:source,detail_level:detail,recipe:sharedHit.recipe,shared_template_key:sharedKey,last_used_at:new Date().toISOString()},{onConflict:"user_id,request_key"}).select("id").single();
-    await admin.from("shared_recipe_templates").update({use_count:Number(sharedHit.use_count||0)+1}).eq("cache_key",sharedKey);
-    return json({ok:true,recipePlan:sharedHit.recipe,savedRecipeId:saved?.id,cache:"shared",aiCostMicros:0,beta:true});
-  }
-
   const {data:reserved,error:reserveError}=await admin.rpc("reserve_ai_usage",{requested_user_id:user.id,requested_ledger_entry_id:null,requested_kind:"recipe-recreation",requested_reserved_micros:ai.byok?1:search?100000:30000,requested_monthly_limit_micros:ai.monthlyLimit(3000000),requested_daily_call_limit:50});
   if(reserveError||!reserved?.[0]?.reservation_id) return json({error:"Recipe AI allowance is unavailable right now."},429);
   const reservationId=reserved[0].reservation_id;
   const release=()=>admin.rpc("release_ai_usage",{requested_reservation_id:reservationId,requested_user_id:user.id});
-  const baseTemplate=sharedFresh?sharedHit.recipe:null;
   const system=`You are MealDaddy AI. Create an original at-home recipe inspired by the user's favorite meal; never claim it is a restaurant's proprietary recipe. The ${detail} version must include exact quantities, a department-grouped shopping list, complete instructions, substitutions, estimated per-serving nutrition, and a 0-10 food-impact inflammation estimate. Respect every allergy, restriction, preference, and stated requirement. ${detail==="quick"?"Favor common ingredients, fewer steps, and about 30 minutes when practical.":"Favor a closer restaurant-style result with sauces and technique details."}`;
-  const input=`Favorite meal:\n${source}\n\nPrivate personalization requirements:\n${JSON.stringify(personalContext)}\n\nReusable generic starting template, if available:\n${JSON.stringify(baseTemplate)}`;
+  const input=`Favorite meal:\n${source}\n\nPrivate personalization requirements:\n${JSON.stringify(personalContext)}`;
   const aiBody:any={model,store:false,reasoning:{effort:"minimal"},max_output_tokens:detail==="quick"?2200:3500,input:[{role:"system",content:[{type:"input_text",text:system}]},{role:"user",content:[{type:"input_text",text:input}]}],text:{verbosity:"low",format:recipeFormat}};
   if(search){aiBody.tools=[{type:"web_search"}];aiBody.tool_choice="auto";}
   let response:Response; try{response=await ai.call(aiBody)}catch{await release();return json({error:"Recipe generation could not be reached."},503)}
@@ -71,8 +60,7 @@ Deno.serve(async (request) => {
   const inputTokens=Number(result.usage?.input_tokens||0),outputTokens=Number(result.usage?.output_tokens||0),searchCalls=(result.output||[]).filter((x:any)=>x.type==="web_search_call").length,cost=ai.cost(inputTokens+outputTokens*6+searchCalls*10000);
   const {error:settleError}=await admin.rpc("settle_ai_usage",{requested_reservation_id:reservationId,requested_user_id:user.id,requested_provider:ai.provider,requested_model:model,requested_input_tokens:inputTokens,requested_output_tokens:outputTokens,requested_actual_cost_micros:cost});
   if(settleError)return json({error:"Recipe generated, but accounting needs attention."},503);
-  if(!hasSensitive){await admin.from("shared_recipe_templates").upsert({cache_key:sharedKey,source_description:String(recipe.title||"Generic favorite meal").slice(0,500),detail_level:detail,recipe,source_checked_on:search?new Date().toISOString().slice(0,10):null,expires_at:search?new Date(Date.now()+30*86400000).toISOString():null,updated_at:new Date().toISOString()});}
-  const {data:saved,error:saveError}=await admin.from("saved_recipes").upsert({user_id:user.id,request_key:requestKey,source_description:source,detail_level:detail,recipe,shared_template_key:hasSensitive?null:sharedKey,last_used_at:new Date().toISOString()},{onConflict:"user_id,request_key"}).select("id").single();
+  const {data:saved,error:saveError}=await admin.from("saved_recipes").upsert({user_id:user.id,request_key:requestKey,source_description:source,detail_level:detail,recipe,shared_template_key:null,last_used_at:new Date().toISOString()},{onConflict:"user_id,request_key"}).select("id").single();
   if(saveError)return json({error:"Recipe generated but could not be saved privately."},503);
   return json({ok:true,recipePlan:recipe,savedRecipeId:saved.id,cache:"generated",aiCostMicros:cost,beta:true});
 });

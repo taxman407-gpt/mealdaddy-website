@@ -1,0 +1,215 @@
+{
+  "release-20261204-estimate-entry": {
+    "version": 7,
+    "bundle_sha256": "7b3adaf2555332521f8e029c48f9e3953e98439a20ad62092cc4432759065149",
+    "verify_jwt": true,
+    "entrypoint": "estimate-entry/index.ts",
+    "replace": {
+      "estimate-entry/index.ts": "supabase/releases/20261211/variants/release-20261204-estimate-entry/estimate-entry/index.ts"
+    }
+  },
+  "beta-analyze-saved-food": {
+    "version": 15,
+    "bundle_sha256": "31636bbb298c4f766c586f5083ab9f2a97f6629e91ff3275be2de6a97bd8cfc1",
+    "verify_jwt": true,
+    "entrypoint": "analyze-saved-food/index.ts",
+    "replace": {
+      "analyze-saved-food/index.ts": "supabase/functions/analyze-saved-food/index.ts"
+    }
+  },
+  "release-20261204-recipe-recreation": {
+    "version": 4,
+    "bundle_sha256": "a7a06049258bf34cba2402005b585dd64396ba8561b7e07cf0da776ea6fbe4ef",
+    "verify_jwt": true,
+    "entrypoint": "recipe-recreation/index.ts",
+    "replace": {
+      "recipe-recreation/index.ts": "supabase/functions/recipe-recreation/index.ts"
+    }
+  },
+  "beta-estimate-entry": {
+    "version": 12,
+    "bundle_sha256": "a9d126431f34221131ae31ba6d1f4c8c01d1b66f54d94b1c81e233c179834be7",
+    "verify_jwt": true,
+    "entrypoint": "estimate-entry/index.ts",
+    "replace": {
+      "estimate-entry/index.ts": "supabase/releases/20261211/variants/beta-estimate-entry/estimate-entry/index.ts"
+    }
+  },
+  "beta-owner-conversion-report": {
+    "version": 8,
+    "bundle_sha256": "13f895df4a252ea8a386d9032012d944f08439afc3d443d174898cc6492a5d98",
+    "verify_jwt": true,
+    "entrypoint": "owner-conversion-report/index.ts",
+    "replace": {
+      "_shared/owner-authorization.ts": "supabase/functions/_shared/owner-authorization.ts"
+    }
+  },
+  "beta-manage-family-access": {
+    "version": 7,
+    "bundle_sha256": "6bc75cb0276701f2766b10f9e80aabc15c4fe8c69672b94595fc92dcaebc3fbc",
+    "verify_jwt": true,
+    "entrypoint": "manage-family-access/index.ts",
+    "replace": {
+      "_shared/owner-authorization.ts": "supabase/functions/_shared/owner-authorization.ts"
+    }
+  },
+  "analyze-saved-food": {
+    "version": 10,
+    "bundle_sha256": "ef4edf050c08305f19533d718c0bc0476623e5d073c1b2b2ad35fdfaec2941e3",
+    "verify_jwt": true,
+    "entrypoint": "functions/analyze-saved-food/index.ts",
+    "replace": {
+      "functions/analyze-saved-food/index.ts": "supabase/releases/20261211/variants/analyze-saved-food/functions/analyze-saved-food/index.ts",
+      "functions/_shared/adult-eligibility.mjs": "supabase/functions/_shared/adult-eligibility.mjs"
+    }
+  },
+  "beta-manage-welcome-template": {
+    "version": 5,
+    "bundle_sha256": "590005e5ce8ff2b29e82a2c3ccfd72c2d2be393cf2c50e39b87f47be1ff05cbb",
+    "verify_jwt": true,
+    "entrypoint": "manage-welcome-template/index.ts",
+    "replace": {
+      "_shared/owner-authorization.ts": "supabase/functions/_shared/owner-authorization.ts"
+    }
+  },
+  "summarize-feedback": {
+    "version": 17,
+    "bundle_sha256": "a74fb061a08668730b327a54fca0c8d0c80869fcea874b8053a06b474ddd3ca8",
+    "verify_jwt": true,
+    "entrypoint": "functions/summarize-feedback/index.ts",
+    "replace": {
+      "functions/_shared/owner-authorization.ts": "supabase/functions/_shared/owner-authorization.ts"
+    }
+  },
+  "adjust-leftovers": {
+    "version": 8,
+    "bundle_sha256": "912545443ce1f2b00e6b66b3c39b8f72bcc8f5745e880e6d753b248d541c7610",
+    "verify_jwt": true,
+    "entrypoint": "functions/adjust-leftovers/index.ts",
+    "replace": {
+      "functions/adjust-leftovers/index.ts": "supabase/releases/20261211/variants/adjust-leftovers/functions/adjust-leftovers/index.ts",
+      "functions/_shared/adult-eligibility.mjs": "supabase/functions/_shared/adult-eligibility.mjs"
+    }
+  },
+  "estimate-entry": {
+    "version": 30,
+    "bundle_sha256": "8ccc463898f1624c33cafb4a6317e8e9a2ad7bbeb0f68e29fdc901dc7ea5f3bb",
+    "verify_jwt": true,
+    "entrypoint": "index.ts",
+    "replace": {
+      "index.ts": "supabase/releases/20261211/variants/estimate-entry/index.ts",
+      "estimate-entry/index.ts": "supabase/releases/20261211/variants/estimate-entry/estimate-entry/index.ts",
+      "_shared/nutrition-reconciliation.mjs": "supabase/releases/20261211/variants/estimate-entry/_shared/nutrition-reconciliation.mjs",
+      "_shared/conditional-mfa.ts": "supabase/releases/20261211/variants/estimate-entry/_shared/conditional-mfa.ts",
+      "_shared/estimate-edit-contract.mjs": "supabase/releases/20261211/variants/estimate-entry/_shared/estimate-edit-contract.mjs",
+      "_shared/adult-eligibility.mjs": "supabase/functions/_shared/adult-eligibility.mjs"
+    }
+  },
+  "beta-summarize-feedback": {
+    "version": 7,
+    "bundle_sha256": "9dd284e5af35e69eead2465e44040f80f8b2b66ab11368f900a8c98fb3ed9f5f",
+    "verify_jwt": true,
+    "entrypoint": "summarize-feedback/index.ts",
+    "replace": {
+      "_shared/owner-authorization.ts": "supabase/functions/_shared/owner-authorization.ts"
+    }
+  },
+  "create-checkout": {
+    "version": 21,
+    "bundle_sha256": "5cf7aa9d5f20f01163c027a9aad388dbef98a466f6d30e2451cd5a35a005ca00",
+    "verify_jwt": true,
+    "entrypoint": "functions/create-checkout/index.ts",
+    "replace": {
+      "functions/create-checkout/index.ts": "supabase/functions/create-checkout/index.ts",
+      "functions/_shared/adult-eligibility.mjs": "supabase/functions/_shared/adult-eligibility.mjs"
+    }
+  },
+  "beta-owner-access-status": {
+    "version": 7,
+    "bundle_sha256": "8778eaa7a51690a6f13b7faa251eb7c715f9a8245d626b381a72ad80ba939667",
+    "verify_jwt": true,
+    "entrypoint": "owner-access-status/index.ts",
+    "replace": {
+      "owner-access-status/index.ts": "supabase/functions/owner-access-status/index.ts",
+      "_shared/owner-authorization.ts": "supabase/functions/_shared/owner-authorization.ts"
+    }
+  },
+  "coach-action": {
+    "version": 22,
+    "bundle_sha256": "d0452b813f828ac7c049655a87de36d33dcc48910591c9ddf2cd97b35378d026",
+    "verify_jwt": true,
+    "entrypoint": "functions/coach-action/index.ts",
+    "replace": {
+      "functions/coach-action/index.ts": "supabase/releases/20261211/variants/coach-action/functions/coach-action/index.ts",
+      "functions/_shared/adult-eligibility.mjs": "supabase/functions/_shared/adult-eligibility.mjs"
+    }
+  },
+  "owner-access-status": {
+    "version": 7,
+    "bundle_sha256": "ae0c8b2091bba93d0bf6d680196f48dc2a68dd61a160defcc36b244a199b4d4d",
+    "verify_jwt": true,
+    "entrypoint": "owner-access-status/index.ts",
+    "replace": {
+      "owner-access-status/index.ts": "supabase/functions/owner-access-status/index.ts",
+      "_shared/owner-authorization.ts": "supabase/functions/_shared/owner-authorization.ts"
+    },
+    "remove": [
+      "index.ts"
+    ]
+  },
+  "release-20261204-analyze-saved-food": {
+    "version": 4,
+    "bundle_sha256": "37c392537a7a36b03a219c57c01e02dba3cec8ff8bd70a89df8d07f29cf476d1",
+    "verify_jwt": true,
+    "entrypoint": "analyze-saved-food/index.ts",
+    "replace": {
+      "analyze-saved-food/index.ts": "supabase/functions/analyze-saved-food/index.ts"
+    }
+  },
+  "beta-manage-referrals": {
+    "version": 8,
+    "bundle_sha256": "24a34526107fb59166cb2addf7f0917eb8ce7adf7045e2e084fc19babe4983da",
+    "verify_jwt": true,
+    "entrypoint": "manage-referrals/index.ts",
+    "replace": {
+      "_shared/owner-authorization.ts": "supabase/functions/_shared/owner-authorization.ts"
+    }
+  },
+  "stripe-webhook": {
+    "version": 17,
+    "bundle_sha256": "4a16e94077bcee1e465c2ec4e7f42aa28f0fee5b69bb8754fc8fedb8089c86d9",
+    "verify_jwt": false,
+    "entrypoint": "stripe-webhook/index.ts",
+    "replace": {
+      "stripe-webhook/index.ts": "supabase/functions/stripe-webhook/index.ts"
+    }
+  },
+  "manage-family-access": {
+    "version": 10,
+    "bundle_sha256": "ec3744833c6c195072bad96e161b6a5d7ba23ca5b56ee9991fdbaf02a014182f",
+    "verify_jwt": true,
+    "entrypoint": "functions/manage-family-access/index.ts",
+    "replace": {
+      "functions/_shared/owner-authorization.ts": "supabase/functions/_shared/owner-authorization.ts"
+    }
+  },
+  "recipe-recreation": {
+    "version": 9,
+    "bundle_sha256": "c3ae6d1d552959ddb68941723ccf598c7872eedf5f3c40236508b4085daa229c",
+    "verify_jwt": true,
+    "entrypoint": "functions/recipe-recreation/index.ts",
+    "replace": {
+      "functions/recipe-recreation/index.ts": "supabase/releases/20261211/variants/recipe-recreation/functions/recipe-recreation/index.ts",
+      "functions/_shared/adult-eligibility.mjs": "supabase/functions/_shared/adult-eligibility.mjs"
+    }
+  },
+  "beta-recipe-recreation": {
+    "version": 9,
+    "bundle_sha256": "40d8a411c95450e3b9eb0a59a513e783022cc8a370a2c8282cd52a56848ac2c9",
+    "verify_jwt": true,
+    "entrypoint": "recipe-recreation/index.ts",
+    "replace": {
+      "recipe-recreation/index.ts": "supabase/functions/recipe-recreation/index.ts"
+    }
+  }
+}

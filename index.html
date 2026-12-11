@@ -1,297 +1,124 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta
       name="description"
       content="MealDaddy.AI helps people plan healthier meals, find goal-friendly restaurants nearby, customize food choices, and use nutrition, hydration, and inflammation reports as a feedback loop."
     >
-    <meta name="business-profile-verification" content="PUL9oK3_6Nn8bB_242Uwj0sfviY2AYS4oDdjd0ljtvg">
-    <title>MealDaddy.AI | Eat Better Anywhere</title>
-    <link rel="preload" href="assets/meal-prep-hero.png" as="image">
-    <link rel="stylesheet" href="styles.css?v=20261206-contrast-1">
-  </head>
-  <body>
-    <header class="site-header" data-header>
-      <a class="brand" href="#top" aria-label="MealDaddy.AI home">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 40 40" role="img" focusable="false" class="apple-mark">
-            <path class="apple-leaf" d="M22 11c2.7-4 6.4-4.2 8.5-3.4-1 3.3-4.3 5.2-8.5 3.4z"></path>
-            <path class="apple-body" d="M20 15c-2.8-3-9.4-2.2-10.8 4.1-1.6 7 4.1 15 8.1 15 1.6 0 2.1-.8 3.7-.8s2.1.8 3.7.8c4 0 9.7-8 8.1-15C31.4 12.8 24.2 12 20 15z"></path>
-          </svg>
-        </span>
-        <span>MealDaddy.AI</span>
-      </a>
-      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" data-nav-toggle>
-        <span class="sr-only">Toggle navigation</span>
-        <span></span>
-        <span></span>
-      </button>
-      <nav class="site-nav" id="site-nav" data-nav>
-        <a href="#how">How it works</a>
-        <a href="#personalization">Personalization</a>
-        <a href="#features">Features</a>
-        <a href="#preview">Preview</a>
-        <a href="instructions.html">Instructions</a>
-        <a href="faq.html">FAQ</a>
-        <a class="nav-cta" href="app/">Open MealDaddy</a>
-      </nav>
-    </header>
+  <meta name="business-profile-verification" content="PUL9oK3_6Nn8bB_242Uwj0sfviY2AYS4oDdjd0ljtvg">
+  <title>MealDaddy.AI | Make your next food choice easier</title>
+  <link rel="stylesheet" href="/assets/homepage/homepage.b3bb6ab487.css">
+</head>
+<body id="top" tabindex="-1">
 
-    <main id="top">
-      <section class="hero" aria-labelledby="hero-title">
-        <div class="hero-media" aria-hidden="true"></div>
-        <div class="hero-scrim" aria-hidden="true"></div>
-        <div class="hero-inner">
-          <p class="eyebrow">Personalized food guidance for real life</p>
-          <h1 id="hero-title">Eat better anywhere you eat.</h1>
-          <p class="hero-copy">
-            MealDaddy.AI helps you plan healthier meals, find nearby restaurants that fit your goals, know what you want before you walk in the door, and use nutrition, hydration, and inflammation reports as a feedback loop.
-          </p>
-          <div class="hero-actions">
-            <a class="button primary" href="app/">Open the MealDaddy web app</a>
-            <a class="button secondary" href="#how">See how it works</a>
-          </div>
-          <dl class="hero-stats" aria-label="MealDaddy highlights">
-            <div>
-              <dt>Goals</dt>
-              <dd>healthy eating plans</dd>
-            </div>
-            <div>
-              <dt>Nearby</dt>
-              <dd>goal-fit restaurants</dd>
-            </div>
-            <div>
-              <dt>Loop</dt>
-              <dd>reports that guide next steps</dd>
-            </div>
-          </dl>
-        </div>
-      </section>
+  <header><div class="wrap nav">
+    <a href="#top" class="brand" aria-label="MealDaddy.AI home"><img class="chef-mark" alt="" width="52" height="52" src="/assets/homepage/chef.b9b3e65dd1.gif"><span>MealDaddy<em>.AI™</em></span></a>
+    <button type="button" class="menu" aria-label="Open navigation" aria-controls="site-navigation" aria-expanded="false"></button>
+    <nav id="site-navigation" aria-label="Main navigation"><a href="#setup">Getting started</a><a href="#tools">What it helps with</a><a href="#preview">See a preview</a><a href="#faq">FAQ</a></nav>
 
-      <section class="intro band" aria-label="MealDaddy summary">
-        <div class="section-inner intro-grid">
-          <div>
-            <p class="eyebrow">Built for kitchens, grocery aisles, and restaurant tables</p>
-            <h2>Tell it your goals. Tell it your life. Get food guidance that fits both.</h2>
-          </div>
-          <p>
-            MealDaddy.AI combines nutrition-minded planning, grocery logic, location-aware restaurant discovery, menu customization, Adaptive Hydration, inflammation scoring, daily reports, and flexible coaching into one feedback loop. Set preferences for weight control, type 2 diabetes-friendly choices, low carb meals, higher protein, budget limits, family needs, and more, then let each day sharpen the next recommendation.
-          </p>
-        </div>
-      </section>
+  </div></header>
+  <a id="open-account" class="nav-cta account-dock" href="/app/auth.html">Open MealDaddy</a>
+  <dialog id="app-already-open" aria-labelledby="app-open-title">
+    <h2 id="app-open-title">MealDaddy is already open</h2>
+    <p>Switch to your MealDaddy tab or app window to pick up where you left off.</p>
+    <form method="dialog"><button type="submit" autofocus>Got it</button><a href="/app/auth.html">Continue in this tab</a></form>
+  </dialog>
 
-      <section class="section personalization-section" id="personalization" aria-labelledby="personalization-title">
-        <div class="section-inner">
-          <div class="section-heading">
-            <p class="eyebrow">Personalization engine</p>
-            <h2 id="personalization-title">A thorough food profile, without turning dinner into paperwork.</h2>
-            <p>
-              MealDaddy can start simple, then get more precise as users add details. The more it understands about goals, lifestyle, meals, restaurants, and daily outcomes, the better it can guide the next choice.
-            </p>
-          </div>
-          <div class="profile-grid">
-            <article class="profile-panel">
-              <h3>Fully customizable goals and health preferences</h3>
-              <ul>
-                <li>Weight control, healthier eating, low carb, high protein, balanced portions</li>
-                <li>Type 2 diabetes-friendly preferences, lower sugar, sodium awareness, inflammation scoring</li>
-                <li>Allergies, dislikes, family needs, food rules, and coaching tone</li>
-              </ul>
-            </article>
-            <article class="profile-panel">
-              <h3>Meal and grocery context</h3>
-              <ul>
-                <li>Pantry items, grocery budget, servings, cooking time, skill level, equipment</li>
-                <li>Meal prep, quick dinners, leftovers, macros, fiber, hydration, and daily ledgers</li>
-                <li>Swaps that preserve the craving while moving closer to the goal</li>
-              </ul>
-            </article>
-            <article class="profile-panel">
-              <h3>Restaurant decision support</h3>
-              <ul>
-                <li>Find restaurants within a geographic area that fit the user's goals</li>
-                <li>Search the menu and know the best order before walking in the door</li>
-                <li>Customize sauces, sides, portions, drinks, carbs, and proteins to match the profile</li>
-              </ul>
-            </article>
-            <article class="profile-panel">
-              <h3>Feedback loop</h3>
-              <ul>
-                <li>Meal breakdowns, daily summaries, and end-of-day ledgers</li>
-                <li>Hydration guidance that responds to salty meals without silently changing the saved target</li>
-                <li>Pattern review so future plans become more useful over time</li>
-              </ul>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <section class="section" id="how" aria-labelledby="how-title">
-        <div class="section-inner">
-          <div class="section-heading">
-            <p class="eyebrow">How it works</p>
-            <h2 id="how-title">A cleaner path from health goals to real food choices.</h2>
-          </div>
-          <div class="steps">
-            <article class="step">
-              <span>01</span>
-              <h3>Build your food profile</h3>
-              <p>Add goals, preferences, conditions to consider, foods you avoid, budget, cooking time, and what you already have.</p>
-            </article>
-            <article class="step">
-              <span>02</span>
-              <h3>Choose the situation</h3>
-              <p>Plan a home meal, shop smarter, prep for the week, scan a menu, or find restaurants in your area that match your goals.</p>
-            </article>
-            <article class="step">
-              <span>03</span>
-              <h3>Close the loop</h3>
-              <p>Get meals, swaps, portions, restaurant matches, menu picks, order tweaks, and daily ledgers that turn today's choices into better guidance tomorrow.</p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <section class="section accent" id="features" aria-labelledby="features-title">
-        <div class="section-inner">
-          <div class="section-heading">
-            <p class="eyebrow">Why it feels useful</p>
-            <h2 id="features-title">Customizations that make the program feel alive.</h2>
-          </div>
-          <div class="feature-grid">
-            <article class="feature-card">
-              <h3>Health goal profiles</h3>
-              <p>Tune plans for weight control, eating healthier, lower carb meals, higher protein, balanced portions, or simple consistency.</p>
-            </article>
-            <article class="feature-card">
-              <h3>Condition-aware preferences</h3>
-              <p>Set preferences such as type 2 diabetes-friendly choices, lower sugar, heart-smart meals, or sodium awareness.</p>
-            </article>
-            <article class="feature-card">
-              <h3>Restaurant finder</h3>
-              <p>Search a geographic area for restaurants that fit your goals, preferences, budget, and eating style before you decide where to go.</p>
-            </article>
-            <article class="feature-card">
-              <h3>Life-aware planning</h3>
-              <p>Layer in pantry items, family preferences, budget, servings, allergies, cooking skill, and the time you really have.</p>
-            </article>
-            <article class="feature-card">
-              <h3>Coaching tone</h3>
-              <p>Pick calm helper, funny coach, straight shooter, or budget-minded guide so the advice lands the way you need it.</p>
-            </article>
-            <article class="feature-card">
-              <h3>Smart swaps</h3>
-              <p>Turn cravings and menu items into practical alternatives: better sides, leaner proteins, lower sugar options, and easier portion choices.</p>
-            </article>
-            <article class="feature-card">
-              <h3>Order customization</h3>
-              <p>Adjust restaurant choices to your profile with sauce, side, portion, carb, protein, and drink recommendations that fit your goals.</p>
-            </article>
-            <article class="feature-card">
-              <h3>Menu translation</h3>
-              <p>Turn confusing menu language into plain guidance, with notes on what helps your goals and what may be worth modifying.</p>
-            </article>
-            <article class="feature-card">
-              <h3>Feedback reports</h3>
-              <p>See meal breakdowns, macros, daily summaries, and end-of-day ledgers that turn choices into useful feedback instead of guilt.</p>
-            </article>
-            <article class="feature-card">
-              <h3>Progress loop</h3>
-              <p>Spot patterns across home meals, restaurant orders, swaps, portions, and goal alignment so tomorrow's plan starts smarter.</p>
-            </article>
-            <article class="feature-card">
-              <h3>Adaptive Hydration</h3>
-              <p>Track logged drinks and estimated beverage hydration against a saved target. Salty meals can change pacing and lower-sodium guidance, but MealDaddy does not automatically raise a user- or clinician-set fluid limit.</p>
-            </article>
-            <article class="feature-card">
-              <h3>Inflammation score</h3>
-              <p>Review meals through an inflammation-aware lens so users can notice patterns around sodium, fiber, fats, carbs, and ingredients.</p>
-            </article>
-          </div>
-          <p class="health-note">
-            MealDaddy.AI is built to support everyday food decisions and personal goals. It does not replace medical advice from a qualified clinician.
-          </p>
-        </div>
-      </section>
-
-      <section class="section preview-section" id="preview" aria-labelledby="preview-title">
-        <div class="section-inner preview-grid">
-          <div class="section-heading align-left">
-            <p class="eyebrow">App preview</p>
-            <h2 id="preview-title">Guidance that adapts to the person, not just the recipe.</h2>
-            <p>
-              The mobile app is shaped around health goals, location, budget, dietary style, pantry items, restaurant discovery, menu customization, hydration, inflammation scoring, feedback reports, and the tone that keeps you moving.
-            </p>
-          </div>
-          <div class="phone-shell" aria-label="MealDaddy app preview">
-            <div class="phone-top"></div>
-            <div class="phone-screen">
-              <div class="app-row">
-                <span class="app-icon" aria-hidden="true">
-                  <svg viewBox="0 0 40 40" focusable="false" class="apple-mark small">
-                    <path class="apple-leaf" d="M22 11c2.7-4 6.4-4.2 8.5-3.4-1 3.3-4.3 5.2-8.5 3.4z"></path>
-                    <path class="apple-body" d="M20 15c-2.8-3-9.4-2.2-10.8 4.1-1.6 7 4.1 15 8.1 15 1.6 0 2.1-.8 3.7-.8s2.1.8 3.7.8c4 0 9.7-8 8.1-15C31.4 12.8 24.2 12 20 15z"></path>
-                  </svg>
-                </span>
-                <strong>MealDaddy</strong>
-              </div>
-              <div class="input-block">
-                <span>Nearby restaurant goal</span>
-                <strong>Weight control + lower carb</strong>
-              </div>
-              <div class="chip-row">
-                <span>Type 2 friendly</span>
-                <span>Find nearby</span>
-                <span>Customize order</span>
-                <span>Feedback loop</span>
-                <span>Hydration target</span>
-                <span>Calm coach</span>
-              </div>
-              <div class="metrics-panel" aria-label="Example meal breakdown">
-                <div><span>Calories</span><strong>~850</strong></div>
-                <div><span>Protein</span><strong>~86g</strong></div>
-                <div><span>Net carbs</span><strong>~10g</strong></div>
-                <div><span>Fiber</span><strong>~8g</strong></div>
-                <div><span>Fat</span><strong>~43g</strong></div>
-                <div><span>Hydration</span><strong>85 / 100 oz</strong></div>
-              </div>
-              <div class="plan-card">
-                <small>MealDaddy says</small>
-                <p>Best nearby fit: grilled bowl spot. This salty meal keeps today’s saved hydration limit in view and favors lower-sodium choices next.</p>
-              </div>
-              <button class="mock-button" type="button">Find Goal-Fit Restaurants</button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="section cta-section" id="join" aria-labelledby="join-title">
-        <div class="section-inner cta-grid">
-          <div>
-            <p class="eyebrow">Try it now</p>
-            <h2 id="join-title">Open the secure MealDaddy web app.</h2>
-            <p>
-              Create your private MealDaddy account for goal-aware meal planning, restaurant guidance, meal logging, hydration tracking, nutrition estimates, and practical feedback that makes the next choice easier.
-            </p>
-            <a class="button primary cta-link" href="app/">Open MealDaddy</a>
-          </div>
-          <div class="signup-form update-card" aria-label="Get MealDaddy updates">
-            <h3>Get updates</h3>
-            <p>Use the official MealDaddy Google Form to join the update list. It feeds the linked response sheet directly.</p>
-            <a class="button primary" href="https://docs.google.com/forms/d/e/1FAIpQLSfr_tJtku-T6tcztKPmdSTP9A8EqwyLlIaS7dmR2C-eXrzr2Q/viewform" target="_blank" rel="noopener">Open update form</a>
-          </div>
-        </div>
-      </section>
-    </main>
-
-    <footer class="site-footer">
-      <span>MealDaddy.AI</span>
-      <span>Eat better anywhere you eat.</span>
-      <span><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> · <a href="health-disclaimer.html">Health disclaimer</a></span>
-    </footer>
-
-    <script src="script.js"></script>
-  </body>
+  <div class="topline"><b>MEALDADDY.AI™</b> &nbsp; REAL-LIFE FOOD GUIDANCE · NOW IN A PHONE-FRIENDLY WEB APP</div>
+  
+  <main>
+    <section class="hero"><div class="wrap hero-grid">
+      <div class="reveal"><div class="kicker"><i></i> Personalized food guidance for real life</div><h1>Make your next food choice <span>feel easier.</span></h1><p class="hero-copy">Meal planning at home. Smarter grocery choices. Restaurant orders that fit you. MealDaddy brings your goals into everyday food decisions—without asking you to live by a spreadsheet.</p>
+        <div class="actions"><a class="btn" href="#preview">Explore the app <span>→</span></a><a class="text-link" href="#how">Take a quick look <span>→</span></a></div>
+        <div class="proof"><div class="avatars"><span>🥑</span><span>🍓</span><span>🥗</span></div><span>For your kitchen, grocery run, and next restaurant stop</span></div>
+      </div>
+      <div class="hero-art"><div class="hero-photo"><img src="/assets/homepage/meal-prep.6721fda212.png" alt="Colorful meal prep ingredients and healthy food"><div class="photo-wash"></div></div>
+        <img class="hero-logo chef-mark" width="185" height="185" src="/assets/homepage/chef.b9b3e65dd1.gif" alt="MealDaddy chef with a changing bowl of meals">
+        <div class="float-card meal-card"><span class="meal-emoji">🥙</span><small>Built around your goals</small><strong>That sounds good.</strong><div class="good">Now make it work for you ↗</div></div>
+        <div class="float-card restaurant-card"><small>Restaurant Mode</small><strong><span class="pin">⌖</span> Know what to order</strong></div>
+        <div class="float-card metric-card"><small>Your day, in context</small><strong>Small wins add up.</strong><div class="bar"><i></i></div></div>
+        <div class="journey-bubble"><small>No perfect meals needed</small><strong>One meal doesn't define your day.</strong><span>Get useful feedback and a path to adjust what comes next.</span></div>
+      </div>
+    </div></section>
+    <div class="ribbon"><div class="wrap ribbon-inner"><span>Plan meals <b>✳</b></span><span>Shop your pantry <b>✳</b></span><span>Restaurant Mode <b>✳</b></span><span>Track what matters <b>✳</b></span><span>Learn as you go <b>✳</b></span></div></div>
+    <section class="intro wrap reveal" id="how"><div class="eyebrow">A flexible food sidekick</div><h2>Your goals come with you to the table.</h2><p>MealDaddy helps connect what you want to accomplish with the food choices in front of you. Use one feature when you need it—or bring the whole day together.</p></section>
+    <section class="section wrap reveal"><div class="section-heading"><div class="eyebrow">One app, everyday situations</div><h2 class="section-title">What are you figuring out today?</h2><p>Tap a situation to see how MealDaddy can help make your next step feel more manageable.</p></div>
+      <div class="scenario"><div class="scenario-tabs" role="tablist" aria-label="Food situations"><button class="tab active" data-scenario="home">At home</button><button class="tab" data-scenario="grocery">At the store</button><button class="tab" data-scenario="restaurant">Eating out</button><button class="tab" data-scenario="progress">Looking back</button></div>
+        <div class="scenario-content"><div class="scenario-photo"><img id="scenarioImage" src="/assets/homepage/meal-prep.6721fda212.png" alt="Meal planning with fresh ingredients"></div><div class="scenario-text"><div class="eyebrow" id="scenarioKicker">Make a plan that fits tonight</div><h3 id="scenarioTitle">Dinner starts with what you already have.</h3><p id="scenarioCopy">Tell MealDaddy what’s in the pantry, how much time you have, and what sounds good. Get recipe ideas and practical swaps that work with your preferences.</p><div class="tag-row" id="scenarioTags"><span class="tag">Pantry Planning</span><span class="tag">Recipes</span><span class="tag">Flexible portions</span></div><a class="scenario-link" href="#setup">See how it works ↗</a></div></div>
+      </div>
+    </section>
+    <section class="loop reveal" id="setup"><div class="wrap loop-grid"><div class="loop-copy"><div class="eyebrow">Getting started</div><h2>Set up MealDaddy for your day.</h2><p>Start with what you need today. As you log meals and review your reports, MealDaddy can help you notice patterns and make the next plan more personal.</p></div><div class="loop-steps"><article class="loop-step"><b>01</b><h3>Set up your food profile</h3><p>Choose your goals, units, and preferences. Save foods you like and dislike; MealDaddy remembers them and uses that food memory to suggest substitutions that support your goals.</p></article><article class="loop-step"><b>02</b><h3>Make a choice</h3><p>Plan, shop, order out, or log a meal with context.</p></article><article class="loop-step"><b>03</b><h3>Review and adjust</h3><p>See running nutrition and hydration totals, then use reports and feedback to choose a practical next step.</p></article></div></div>
+</section>
+    <section class="story reveal"><div class="wrap story-grid"><div class="story-media"><div class="founder-films"><div class="eyebrow">Featured by OpenAI</div>
+<h3>Watch the stories</h3>
+<details class="film-note"><summary>How MealDaddy began</summary><p>Steve shares how tracking what he ate with ChatGPT became a daily habit and helped inspire MealDaddy.</p><a href="https://www.youtube.com/watch?v=X4birkVaLas">Watch Steve&rsquo;s film on YouTube &rarr;</a></details>
+<details class="film-note"><summary>Navigating health with ChatGPT</summary><p>Meet Steve and others who use ChatGPT to make sense of health information and prepare for everyday decisions about their care.</p><a href="https://www.youtube.com/watch?v=305lqu-fmbg">Watch the group film on YouTube &rarr;</a></details></div></div><div class="story-copy"><div class="eyebrow">A founder's story</div><h2>I built the tool to help everyone.</h2><p class="story-lead">I stopped weighing myself as I neared 300 pounds.</p><p>Years ago, I tried a low-carb diet and lost close to 50 pounds over two years. My A1c kept climbing after my weight loss plateaued for years. Even on four diabetes medications, it reached 8.0, and my doctor wanted to increase my medication.</p><p>I was already using AI in my work as an accountant. I started wondering whether I could apply it to my health, too. That question started this journey.</p><div class="story-stats"><div class="story-stat"><strong>50 lb</strong><span>additional pounds lost, Oct 2025 to Oct 2026</span></div><div class="story-stat"><strong>5.4</strong><span>from 8.0, while taking medication</span></div><div class="story-stat"><strong>204 lb</strong><span>my weight today, with 180 lb as my next goal</span></div></div><p>With my doctor's care, I stopped two of the four diabetes medications without increasing the doses of the other two. My A1c is now 5.4 while continuing those medications.</p><p>Now I weigh 204 lbs. I set goals in increments; my next is 180 lbs. I am on my way and feeling so much better!</p><p>These are my personal results, not a promise of what someone else will experience. Please make health and medication decisions with your own clinician.</p><h3>Make your next meal easier.</h3><p>MealDaddy is designed for quick, easy meal entry by photo, voice, or text. Reports update immediately and are available on your phone or desktop. If you enjoy meal planning and want to eat healthier, you can try the web app free for one week.</p><p class="story-privacy"><b>Your information is yours.</b> We collect only what's needed to provide the service, send occasional emails, and generate statistics for model improvement. We never sell your information to third parties.</p><a class="btn story-cta" href="#preview">See the Today screen <span>→</span></a><p class="story-disclaimer">MealDaddy supports food tracking and planning. It does not replace medical advice or care.</p></div></div></section>
+    <section class="section wrap demo" id="preview" aria-labelledby="today-title">
+<div class="demo-copy"><div class="eyebrow">Inside MealDaddy</div>
+<h2 id="today-title">See what&rsquo;s left for your next meal.</h2>
+<p>On this day, Steve had logged 3 grams of net carbs toward his 40-gram goal. Scroll through his Today screen to see the numbers and the suggestion MealDaddy gave him for his next meal.</p>
+<nav class="capture-nav" aria-label="Explore Steve&rsquo;s Today screen">
+<a href="#capture-overview" aria-current="location">Overview</a><a href="#capture-totals">Daily totals</a><a href="#capture-suggestion">Next-meal suggestion</a></nav></div>
+<figure class="today-figure"><div class="today-frame" role="region" tabindex="0" aria-label="Scrollable capture of Steve&rsquo;s Today screen on December 11"><div id="capture-overview" class="capture-welcome app-capture"><img src="/assets/homepage/today-welcome.775ac9a2bb.png" alt="Friday, December 11. Welcome back, Steve. Today shows Steve&rsquo;s goals and Low Carb preference." width="864" height="1939" class="crop-welcome"></div>
+<div id="capture-totals" class="capture-totals app-capture"><img src="/assets/homepage/today-totals.0a927e7107.png" alt="Your day at a glance. Inflammation 3.3 out of 10. Calories 557 of 1,800. Net carbs 3 of 40 g, total carbs 4 of 70 g, fiber 1 of 30 g, protein 21 of 120 g, fat 50 of 116 g and hydration 45 of 90 oz. Nutrition totals are estimates." width="864" height="1939" class="crop-totals"></div>
+<div id="capture-suggestion" class="capture-feedback app-capture"><img src="/assets/homepage/today-feedback.f62b241ce6.png" alt="MealDaddy suggests a protein Steve enjoys with non-starchy vegetables. His log shows about 37 grams of net carbs left for the day." width="864" height="1939" class="crop-welcome"></div></div>
+<figcaption>Steve&rsquo;s Today screen &middot; December 11, 2026</figcaption></figure></section>
+    <section class="section wrap reveal" id="tools"><div class="section-heading"><div class="eyebrow">Made for the whole food day</div><h2 class="section-title">More useful at every stop.</h2><p>Flexible tools work together around your preferences, your schedule, and what’s actually on your plate.</p></div><div class="feature-grid">
+      <article class="feature"><div class="feature-icon">📸</div><h3>Log meals your way</h3><p>Use a photo, a written description, or both. Review and edit entries when you need to.</p></article>
+      <article class="feature"><div class="feature-icon">🧺</div><h3>Plan from your pantry</h3><p>Use ingredients you have to build recipes, meal plans, and a smarter grocery list.</p></article>
+      <article class="feature"><div class="feature-icon">📍</div><h3>Restaurant Mode</h3><p>Explore restaurants, check menus, and see practical order ideas and directions.</p></article>
+      <article class="feature"><div class="feature-icon">📊</div><h3>See your progress</h3><p>Review nutrition estimates and patterns across meals, days, and reports.</p></article>
+    </div></section>
+    <section class="section faq reveal" id="faq"><div class="wrap"><div class="section-heading"><div class="eyebrow">Good questions</div><h2 class="section-title">A little more about how MealDaddy works.</h2><p>Use one feature when you need it, or connect meals, planning, restaurant choices, and reports into a bigger picture.</p></div><div class="faq-list">
+      <details class="faq-item"><summary>What is MealDaddy.AI?</summary><p>MealDaddy.AI is a personalized food guidance tool for meal planning, restaurant choices, the Nutrition Tracking Engine™, Adaptive Hydration™, Inflammation Score™ System, and daily feedback. Use it for one meal, a restaurant decision, or a more complete routine.</p></details>
+      <details class="faq-item"><summary>What happens during setup?</summary><p>Choose US or Metric units, decide whether to track BMI, and add your weight only if you want weight trends. Set targets such as calories, protein, net carbohydrates, fiber, and water; optional goals can include steps, sleep, stress, or other custom measures. Add allergies, foods to avoid, budget, household needs, and cooking preferences when they are useful to you.</p></details><details class="faq-item"><summary>Do I have to track everything?</summary><p>No. You can use MealDaddy casually for one meal or one restaurant choice. You can also use it to plan meals, shop from your pantry list, or review a full day. The more detail you choose to provide about your goals, foods, portions, and preferences, the more personal the guidance can become.</p></details>
+      <details class="faq-item"><summary>Should I upload a photo or type a description?</summary><p>You can enter a meal by photo, voice, or text. For the fullest interpretation, add a photo and a short description of ingredients, portions, sauces, drinks, or anything the image might miss. Either a photo or a description can work; together they give MealDaddy better context, and you can review and edit the entry.</p></details>
+      <details class="faq-item"><summary>Can MealDaddy help me choose a restaurant and customize an order?</summary><p>Yes. Search for restaurants in a geographic area that fit your goals, then explore menus before you arrive. Restaurant Mode can suggest practical adjustments to sauces, sides, portions, drinks, carbohydrates, and protein based on your profile. It can also show restaurant locations and directions.</p></details>
+      <details class="faq-item"><summary>What health goals and preferences can I use?</summary><p>Examples include weight control, healthier eating, lower-carbohydrate meals, higher protein, fiber targets, hydration goals, sodium awareness, and type 2 diabetes-friendly preferences. You can also add allergies, dislikes, family needs, a budget, and the foods or routines that matter to you.</p></details><details class="faq-item"><summary>How do likes and dislikes help?</summary><p>Foods you mark as liked or disliked during setup become part of your saved food memory. MealDaddy can draw on that memory later to personalize meal ideas and suggest substitutions that support your goals and preferences, instead of repeatedly recommending foods you do not enjoy.</p></details><details class="faq-item"><summary>How are net carbohydrates calculated?</summary><p>MealDaddy calculates net carbohydrates as total carbohydrates minus fiber, then shows your running total and remaining allowance alongside the rest of your nutrition information.</p></details>
+      <details class="faq-item"><summary>What is the Inflammation Score™ System?</summary><p>It is a food-guidance score that considers patterns such as processing level, refined carbohydrates, added sugars, alcohol, seed oils, and whole-food balance. The purpose is to help you notice patterns over time, not to diagnose inflammation or a medical condition.</p></details>
+      <details class="faq-item"><summary>How does Adaptive Hydration™ work?</summary><p>Adaptive Hydration™ tracks logged drinks and estimated hydration from meals against your saved target. It uses estimated sodium and meal context to suggest pacing and lower-sodium food choices. It never raises your saved target automatically; a fluid limit set by you or your clinician remains the boundary.</p></details>
+      <details class="faq-item"><summary>What happens when I finish my day?</summary><p>MealDaddy can prepare a daily summary with calories, protein, net carbohydrates, fiber, fat, hydration progress, the Inflammation Score™ System, useful observations, and a plan for the next day. Reports update as you log and are available on your phone or desktop. Weekly and monthly reports can help you review trends, averages, and practical adjustments over time.</p></details>
+      <details class="faq-item"><summary>Do I need to eat perfectly at every meal?</summary><p>No. One meal does not define your day. MealDaddy can give you feedback about what you have logged and help you consider practical choices for the rest of the day. The goal is useful guidance for your next step, not guilt over a meal.</p></details>
+      <details class="faq-item"><summary>Can I export my logs?</summary><p>Export options are planned. The planned commands include “Export my week” and “Create my log file” for daily logs and weekly summaries. You can review your available reports in the app in the meantime.</p></details>
+      <details class="faq-item"><summary>Does MealDaddy diagnose or treat medical conditions?</summary><p>No. MealDaddy provides general food guidance and tracking support. It does not replace advice from a doctor, dietitian, or other qualified clinician. Make health and medication decisions with your own clinician.</p></details>
+      <details class="faq-item"><summary>Do I need ChatGPT to use it?</summary><p>No. MealDaddy runs as a secure, phone-friendly web app with its own customer accounts. You can use it from a phone or desktop browser.</p></details>
+      <details class="faq-item"><summary>How does lifetime maintenance work?</summary><p>The one-time lifetime license includes three years of maintenance and improvements for your plan. Starting in year four, annual maintenance is currently $60 for Standard or $42 for BYOK. If operating costs require a rate increase, you will receive at least 60 days’ notice before the higher rate applies. You can turn off renewal in Account &amp; Privacy.</p></details>
+      <details class="faq-item"><summary>Can I try MealDaddy before subscribing?</summary><p>Yes. You can try the web app free for one week. It is designed for quick meal entry by photo, voice, or text, with reports that update immediately.</p></details>
+      <details class="faq-item"><summary>How does MealDaddy use my information?</summary><p>Your information is yours. MealDaddy collects only the information needed to provide the service, send occasional emails, and generate statistics for model improvement. Your information is never sold to third parties. See the <a href="#policy-privacy">Privacy Policy</a> for details.</p></details>
+    </div></div></section>    <section class="final-cta"><div class="wrap cta-wrap"><div><div class="cta-label eyebrow">Ready when you are</div><h2>Start with your next meal.</h2><p>Open the secure MealDaddy web app and make your food goals a little easier to bring into real life.</p></div></div></section>
+    <section class="wrap site-policies" aria-label="MealDaddy policies"><details id="policy-privacy"><summary>Privacy Policy</summary><p class="eyebrow">Draft for counsel review</p><p><strong>Last updated:</strong> December 11, 2026. This draft must receive qualified legal review before broad promotion.</p><h3>Information MealDaddy handles</h3><p>MealDaddy may handle account details, profile and nutrition goals, food preferences and restrictions, height and weight information you choose to provide, meal descriptions and photos, nutrition estimates, saved foods, feedback, and approximate location when you deliberately request nearby restaurant guidance.</p><h3>How information is used</h3><p>Information is used to authenticate your account, operate meal logging and reports, personalize guidance, estimate nutrition, provide support, prevent abuse, maintain security, and administer memberships.</p><h3>Account storage and syncing</h3><p>MealDaddy stores account-linked information to support access to your records across devices and supported platforms. Profile preferences, meal history, nutrition estimates, saved foods selected for account sync, and progress records can be stored in your protected account. Where offered, device-only and one-time storage choices remain available; device-only records do not sync and can be lost if the device's app or browser data is cleared.</p><h3>No sale of user data</h3><p>MealDaddy does not sell user data, including email addresses, meal histories, photos, nutrition preferences, and progress records. Information is processed by service providers to operate MealDaddy as described below.</p><h3>Service providers and AI processing</h3><p>Supabase provides authentication, database, and private storage services. Stripe handles payment methods, subscriptions, invoices, and billing management; MealDaddy does not store full card numbers. OpenAI currently processes selected meal text, images, profile context, feedback, or approximate location when an AI feature requires it. Browser speech-recognition features may use services provided by your browser or device vendor.</p><h3>Photos and location</h3><p>Meal photos stay with the meal in your private account so you can reopen them. To view them, open Entries, choose the meal, and select Edit. To remove the meal and its attached photos, select Delete entry and confirm. Items you saved separately to your saved-food library are managed there. Before the web app uploads a supported photo, it re-encodes the image to remove embedded source-file metadata such as EXIF and GPS data. Device-only reference files remain on that device. Location is requested only after you invoke Restaurant Mode, is reduced in precision for the request, and is not intended to be stored in your profile or ledger.</p><h3>Retention and your choices</h3><p>Account information is retained while needed to provide the service and meet security, legal, and financial obligations. The Account page provides export, subscription management, and permanent deletion controls. Stripe may retain financial records it is legally required to keep. Service-provider security and abuse-monitoring retention may continue for limited periods after a request or deletion.</p><h3>Changes in business ownership</h3><p>If MealDaddy is acquired or its business is transferred to a successor, user information may transfer as part of that transaction, subject to applicable law and the privacy commitments under which it was collected. An ownership change does not by itself authorize unrelated use or sale of previously collected user data.</p><p>We will notify users of a change in who controls their data and explain any proposed material changes to its use. Any changed practices must comply with applicable law, with consent obtained where required.</p><h3>Health information</h3><p>MealDaddy is a consumer nutrition tool and is not represented as a HIPAA-covered healthcare service. Do not use MealDaddy for emergencies or as a substitute for a qualified clinician.</p><h3>Security and incidents</h3><p>MealDaddy uses authenticated accounts, user-scoped database controls, private server functions, and encrypted network transport. No internet service can promise absolute security. MealDaddy will investigate suspected incidents and provide notices when required by applicable law.</p><h3>Contact</h3><p>Privacy and security questions: taxman407@gmail.com.</p><p><a href="#policy-terms">Terms of Use</a> · <a href="#policy-health-disclaimer">Health and Nutrition Disclaimer</a></p></details>
+<details id="policy-terms"><summary>Terms of Use</summary>
+<p class="eyebrow">Draft for counsel review</p><p><strong>Last updated:</strong> December 6, 2026. This draft must receive qualified legal review before broad promotion.</p>
+<h3>The service</h3><p>MealDaddy is a consumer meal-logging, planning, and nutrition-guidance service. Estimates and suggestions may be incomplete or inaccurate and must be reviewed using your judgment.</p>
+<h3>Eligibility and accounts</h3><p>You must provide accurate account information, protect your credentials, and use the service only lawfully. You are responsible for activity through your account. Automated abuse, attempts to bypass limits, and interference with other customers are prohibited.</p>
+<h3>Membership and trial</h3><p>Meal Daddy Core is currently offered at $9.99 per month. When a seven-day trial is offered, a payment method is required and the subscription renews automatically at the displayed price unless canceled before the trial ends. Trial availability is limited and eligibility is determined server-side. Current subscribers can manage monthly billing or upgrade to a lifetime membership from their account. Monthly BYOK enrollment is coming soon.</p>
+<h3>Founding lifetime membership</h3><p>Standard costs $350 upfront and BYOK costs $250 upfront. Both include three years of maintenance. During your included or paid maintenance period, you have full access to every improvement MealDaddy releases for your plan, with no extra upgrade fee. Your one-time license price is fixed at purchase.</p>
+<p>Annual maintenance renews automatically on your third purchase anniversary using the payment method you authorize at checkout. The current annual rate is $60 for Standard or $42 for BYOK. If operating costs rise, the annual maintenance rate may increase. We’ll give you at least 60 days’ notice before a higher rate applies to your renewal. You can turn off renewal in Account &amp; Privacy under Manage billing before the next charge. Your license remains yours and access continues through the included or paid maintenance period. BYOK members pay their AI provider separately.</p>
+<p>If you upgrade from monthly to lifetime, we credit the unused portion of your current paid month toward the lifetime purchase. We prorate the amount you actually paid over the time remaining in that billing period and round to the nearest cent. Checkout shows the credit and amount due before you pay. Free trial time carries no paid credit. Your lifetime membership starts and your monthly billing ends when the lifetime payment succeeds.</p>
+<h3>Cancellation and refunds</h3><p>You may cancel through Stripe's secure billing portal. Access ordinarily continues through the displayed paid or trial period unless account deletion requires immediate cancellation. Cancellation stops future renewal; it does not automatically refund a prior charge. Any approved refund policy must be stated consistently in Checkout and these Terms.</p>
+<h3>Nutrition and health</h3><p>MealDaddy does not provide medical care, diagnosis, or treatment. See the <a href="#policy-health-disclaimer">Health and Nutrition Disclaimer</a>. Contact a qualified professional for medical or dietary decisions, and emergency services for emergencies.</p>
+<h3>Your content</h3><p>You retain ownership of information you submit. You give MealDaddy permission to process it only as needed to operate, secure, improve, and support the service under the Privacy Policy. Public-display consent for feedback does not guarantee publication and may be withdrawn by contacting support, subject to material already lawfully published.</p>
+<h3>MealDaddy intellectual property</h3><p>MealDaddy’s software, original written and visual content, interface presentation, and branded identifiers are owned by or licensed to the MealDaddy service operator, subject to applicable law. MealDaddy™, MealDaddy.AI™, Meal Daddy Core™, MealDaddy MealSight™, One Meal, One Entry™, MealDaddy GoalFlow™, MealDaddy MenuVector™, MealDaddy MealTrace™, MealDaddy FavoriteForward™, MealDaddy Hydration Guardrails™, and Inflammation Score™ System are claimed marks used to identify MealDaddy services, systems, or processes. The ™ symbol states a trademark or service-mark claim and does not represent federal registration. No use of the service grants a license to use those identifiers as branding for another product or service.</p>
+<h3>Availability and changes</h3><p>Features may change, pause, or be withdrawn, including AI features when safety, provider availability, or spending protections require it. Material changes to these Terms should be communicated before they take effect when required.</p>
+<h3>Disclaimers and liability</h3><p>The service is provided on an “as available” basis to the extent permitted by law. Final warranty, limitation-of-liability, governing-law, dispute, and age provisions require counsel review before these Terms are adopted.</p>
+<h3>Contact</h3><p>Support and terms questions: taxman407@gmail.com.</p><p><a href="#policy-privacy">Privacy Policy</a> · <a href="#policy-health-disclaimer">Health and Nutrition Disclaimer</a></p>
+</details>
+<details id="policy-health-disclaimer"><summary>Health and Nutrition Disclaimer</summary>
+<p class="eyebrow">Draft for counsel review</p><p><strong>Last updated:</strong> October 4, 2026. This draft must receive qualified legal review before broad promotion.</p>
+<p>MealDaddy provides educational estimates and general food-pattern guidance. It is not a medical device and does not provide diagnosis, treatment, prescriptions, emergency monitoring, or professional medical or dietetic care.</p>
+<h3>Estimates are not measurements</h3><p>Calories, nutrients, portions, hydration, BMI, inflammation scores, and projections are estimates. Photos, descriptions, restaurant information, product formulas, preparation methods, and serving sizes may be incomplete or change. Verify nutrition labels and restaurant information when accuracy matters.</p>
+<h3>Inflammation and BMI</h3><p>Inflammation scores describe estimated food-pattern characteristics; they are not biomarkers or diagnoses. BMI calculated from self-reported height and weight is a screening estimate and not a professional body-composition measurement.</p>
+<h3>Personal medical needs</h3><p>Consult a qualified clinician or registered dietitian about allergies, pregnancy, eating disorders, diabetes, kidney or heart conditions, medication effects, fluid limits, sodium limits, or other medical nutrition needs. MealDaddy does not raise or replace a clinician-recommended hydration target. Never delay professional care because of MealDaddy output. For an emergency, contact local emergency services.</p>
+<p><a href="#policy-privacy">Privacy Policy</a> · <a href="#policy-terms">Terms of Use</a></p>
+</details>
+</section>
+  </main>
+  <a class="back-to-top" href="#top" hidden><span aria-hidden="true">&uarr;</span> Back to top</a>
+  <footer class="wrap footer"><span class="footer-brand">MealDaddy<b>.AI™</b></span><span>Food guidance for real life.</span><span><a href="#policy-privacy">Privacy</a> · <a href="#policy-terms">Terms</a> · <a href="#policy-health-disclaimer">Health disclaimer</a></span></footer><div class="disclaimer" id="disclaimer">MealDaddy provides general food guidance and tracking support. It does not diagnose or treat medical conditions or replace advice from a qualified clinician.</div>
+  <script src="/assets/homepage/homepage.cb8d76f7ac.js" defer></script>
+  <link rel="stylesheet" href="/app/open-mealdaddy.css?v=20261211-1">
+  <script src="/app/open-mealdaddy.js?v=20261211-1" defer></script>
+</body>
 </html>
