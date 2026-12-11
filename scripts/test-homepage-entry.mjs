@@ -12,8 +12,9 @@ const types = { ".html":"text/html", ".gif":"image/gif", ".png":"image/png", ".j
 const assets = { async fetch(request) {
   const pathname = new URL(request.url).pathname;
   if (pathname === "/app/supabase-client.js") return new Response("export const supabase = {auth:{onAuthStateChange(){}, async getSession(){return {data:{session:null}}}}};", { headers: { "Content-Type": types[".js"] } });
-  if (pathname === "/app/register-sw.js") return new Response("", { headers: { "Content-Type": types[".js"] } });
-  const file = pathname === "/" ? "/index.html" : pathname;
+  // Only the signed-in dashboard controller is stubbed. Launch handling and its service worker run normally.
+  if (pathname === "/app/app.js") return new Response("", { headers: { "Content-Type": types[".js"] } });
+  const file = pathname.endsWith("/") ? pathname + "index.html" : pathname;
   if (!(file === "/index.html" || file.startsWith("/assets/homepage/") || file.startsWith("/app/"))) return new Response(null, { status:404 });
   try { return new Response(await readFile(new URL("." + file, root)), { headers: { "Content-Type": types[extname(file)] || "application/octet-stream" } }); }
   catch { return new Response(null, { status:404 }); }
@@ -81,6 +82,7 @@ async function checkWidth(width) {
   assert.deepEqual(JSON.parse(await bounds("#open-account")), position);
   await evaluate("document.querySelector('#open-account').click()");
   await waitFor("location.pathname==='/app/auth.html' && document.readyState==='complete' && !!document.querySelector('#phone-install-guide')");
+  await waitFor("Boolean(navigator.serviceWorker.controller) && document.readyState === 'complete' && !!document.querySelector('#auth-submit')");
   const signin = JSON.parse(await bounds("#auth-submit"));
   assert.ok(Math.abs(signin.x-position.x)<=1 && Math.abs(signin.y-position.y)<=1 && signin.width===position.width && signin.height===position.height, "Sign in should occupy the Open MealDaddy touch target at " + width + "px: " + JSON.stringify({position,signin}));
   assert.equal(await evaluate("document.querySelector('#phone-install-guide').open"),false);
@@ -93,12 +95,66 @@ async function checkWidth(width) {
   await send("Target.closeTarget",{targetId});
   console.log(width + "px verified. Chef animation frames: " + frames + ". Account destination, button alignment, screenshots, scroll controls and phone instructions passed.");
 }
+async function checkRelaunch() {
+  const tab = async targetId => {
+    const {sessionId} = await send("Target.attachToTarget", {targetId, flatten:true});
+    const call = (method, params={}) => send(method,params,sessionId);
+    const evalPage = async expression => {
+      const result = await call("Runtime.evaluate",{expression, awaitPromise:true, returnByValue:true});
+      if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+      return result.result.value;
+    };
+    async function wait(expression) {
+      for (let n=0;n<100;n++) {
+        if (await evalPage(expression)) return;
+        await delay(100);
+      }
+      throw Error("Relaunch check timed out: " + expression);
+    }
+    return {call,evalPage,wait};
+  };
+  const makeTab = async () => (await send("Target.createTarget",{url:"about:blank"})).targetId;
+  const dashboardId = await makeTab();
+  const app = await tab(dashboardId);
+  await app.call("Page.navigate",{url:origin+"/app/app.html"});
+  await app.wait("Boolean(document.querySelector('#coach-action-context') && navigator.serviceWorker.controller)");
+  await app.evalPage("document.querySelector('#coach-action-context').value = 'unfinished meal'");
+  const homeId = await makeTab();
+  const home = await tab(homeId);
+  await home.call("Page.navigate",{url:origin+"/"});
+  await home.wait("document.readyState==='complete' && Boolean(document.querySelector('#open-account'))");
+  await send("Target.activateTarget",{targetId:homeId});
+  await home.wait("document.hasFocus()");
+  const point = await home.evalPage("(()=>{const b=document.querySelector('#open-account').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()");
+  for (const type of ["mousePressed","mouseReleased"]) {
+    await home.call("Input.dispatchMouseEvent",{type,button:"left",clickCount:1,...point});
+  }
+  await app.wait("document.hasFocus()");
+  assert.equal(await app.evalPage("document.querySelector('#coach-action-context').value"), "unfinished meal");
+  assert.equal(await home.evalPage("location.pathname"),"/");
+  console.log("Homepage returned to the existing browser tab with its unsaved input intact.");
+  await send("Target.closeTarget",{targetId:homeId});
+  const manifestId = origin+"/app/";
+  await send("PWA.install",{manifestId,installUrlOrBundleUrl:origin+"/app/app.html"});
+  const first = await send("PWA.launch",{manifestId});
+  const installed = await tab(first.targetId);
+  await installed.wait("document.readyState==='complete' && Boolean(document.querySelector('#coach-action-context'))");
+  await installed.evalPage("document.querySelector('#coach-action-context').value='installed app draft'");
+  const second = await send("PWA.launch",{manifestId});
+  assert.equal(second.targetId,first.targetId,"The installed icon should reuse its app window.");
+  assert.equal(await installed.evalPage("document.querySelector('#coach-action-context').value"),"installed app draft");
+  await send("PWA.launch",{manifestId,url:origin+"/app/auth.html?mode=recovery"});
+  await installed.wait("location.pathname === '/app/auth.html' && new URLSearchParams(location.search).get('mode') === 'recovery'");
+  await send("PWA.uninstall",{manifestId});
+  await send("Target.closeTarget",{targetId:dashboardId});
+  console.log("Repeated installed app launch preserved the draft. Explicit recovery launch reached account recovery.");
+}
 const stopped = Promise.withResolvers();
 chrome.once("error", stopped.reject);
 chrome.once("exit", () => stopped.reject(Error("Chrome exited during verification.")));
-const timeout = setTimeout(() => stopped.reject(Error("Browser verification timed out.")),60000);
+const timeout = setTimeout(() => stopped.reject(Error("Browser verification timed out.")),90000);
 try {
-  await Promise.race([(async()=>{await checkWidth(390);await checkWidth(1280)})(), stopped.promise]);
+  await Promise.race([(async()=>{await checkWidth(390);await checkWidth(1280);await checkRelaunch()})(), stopped.promise]);
 } finally {
   clearTimeout(timeout);
   chrome.kill();

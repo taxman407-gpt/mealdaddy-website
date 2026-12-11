@@ -7,7 +7,7 @@ const shellMatch = serviceWorker.match(/const SHELL = (\[[^;]+\]);/);
 assert.ok(shellMatch, "The service-worker shell manifest must be readable.");
 const shell = JSON.parse(shellMatch[1]);
 
-assert.match(serviceWorker, /mealdaddy-shell-release-20261211-17/);
+assert.match(serviceWorker, /mealdaddy-shell-release-20261211-18/);
 assert.match(read("worker.js"), /const release = "20261204-product-1"/);
 
 for (const page of ["app/index.html", "app/auth.html", "app/app.html", "app/account.html", "app/setup.html"]) {
@@ -20,7 +20,7 @@ for (const [page, expectedScript] of [
   ["app/auth.html", "./auth.js?v=20261211-entry-2"],
   ["app/app.html", "./app.js?v=20261211-privacy-1"],
   ["app/account.html", "./account.js?v=20261211-privacy-1"],
-  ["app/setup.html", "./setup.js?v=20261211-phone-shortcut-1"]
+  ["app/setup.html", "./setup.js?v=20261211-phone-shortcut-2"]
 ]) {
   const html = read(page);
   assert.ok(html.includes(expectedScript), `${page} must reference ${expectedScript}.`);
