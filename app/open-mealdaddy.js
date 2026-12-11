@@ -16,7 +16,7 @@ if (openAccount && "serviceWorker" in navigator && "MessageChannel" in window) {
         new Promise(resolve => { timer = setTimeout(() => resolve("none"), 800); }),
         (async () => {
           const registration = await navigator.serviceWorker.getRegistration("/app/");
-          if (!registration?.active || Date.now() >= deadline) return "none";
+          if (!registration?.active || new URL(registration.scope).pathname !== "/app/" || Date.now() >= deadline) return "none";
           const channel = new MessageChannel();
           port = channel.port1;
           const reply = new Promise(resolve => { port.onmessage = e => resolve(e.data?.result); });

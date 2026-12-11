@@ -144,11 +144,18 @@ async function checkRelaunch() {
   const manifestId = origin+"/app/";
   await send("PWA.install",{manifestId,installUrlOrBundleUrl:origin+"/app/app.html"});
   const first = await send("PWA.launch",{manifestId});
-  const installed = await tab(first.targetId);
+  // Recent Chrome versions return a tab target for PWA.launch. Runtime lives on its page target.
+  const appPages = async () => (await send("Target.getTargets")).targetInfos.filter(info =>
+    info.type === "page" && info.targetId !== dashboardId && info.url.startsWith(origin + "/app/"));
+  let pages = await appPages();
+  for (let i = 0; !pages.length && i < 80; i++) { await delay(100); pages = await appPages(); }
+  assert.equal(pages.length,1,"The first app launch should have one app page.");
+  const installed = await tab(pages[0].targetId);
   await installed.wait("document.readyState==='complete' && Boolean(document.querySelector('#coach-action-context'))");
   await installed.evalPage("document.querySelector('#coach-action-context').value='installed app draft'");
   const second = await send("PWA.launch",{manifestId});
   assert.equal(second.targetId,first.targetId,"The installed icon should reuse its app window.");
+  assert.equal((await appPages()).length,1,"A repeated launch must not add a second page.");
   assert.equal(await installed.evalPage("document.querySelector('#coach-action-context').value"),"installed app draft");
   await send("PWA.launch",{manifestId,url:origin+"/app/auth.html?mode=recovery"});
   await installed.wait("location.pathname === '/app/auth.html' && new URLSearchParams(location.search).get('mode') === 'recovery'");
