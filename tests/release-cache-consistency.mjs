@@ -7,7 +7,7 @@ const shellMatch = serviceWorker.match(/const SHELL = (\[[^;]+\]);/);
 assert.ok(shellMatch, "The service-worker shell manifest must be readable.");
 const shell = JSON.parse(shellMatch[1]);
 
-assert.match(serviceWorker, /mealdaddy-shell-release-20261211-privacy-1/);
+assert.match(serviceWorker, /mealdaddy-shell-release-20261211-17/);
 assert.match(read("worker.js"), /const release = "20261204-product-1"/);
 
 for (const page of ["app/index.html", "app/auth.html", "app/app.html", "app/account.html", "app/setup.html"]) {
@@ -17,17 +17,20 @@ for (const page of ["app/index.html", "app/auth.html", "app/app.html", "app/acco
 }
 
 for (const [page, expectedScript] of [
-  ["app/auth.html", "./auth.js?v=20261204-release-1"],
+  ["app/auth.html", "./auth.js?v=20261211-entry-2"],
   ["app/app.html", "./app.js?v=20261211-privacy-1"],
   ["app/account.html", "./account.js?v=20261211-privacy-1"],
-  ["app/setup.html", "./setup.js?v=20261206-founding-1"]
+  ["app/setup.html", "./setup.js?v=20261211-phone-shortcut-1"]
 ]) {
   const html = read(page);
   assert.ok(html.includes(expectedScript), `${page} must reference ${expectedScript}.`);
   assert.ok(shell.includes(expectedScript), `The service worker must cache ${expectedScript}.`);
 }
 
+assert.ok(read("app/auth.html").includes("./account-entry.css?v=20261211-1"));
+
 for (const asset of [
+  "./account-entry.css?v=20261211-1",
   "./styles.css?v=20261206-contrast-2",
   "./saved-foods.js?v=20261204-release-1",
   "./restaurant-plan.js?v=20261206-menu-1",

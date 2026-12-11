@@ -8,6 +8,7 @@
   <title>Sign in - MealDaddy</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./styles.css?v=20261206-contrast-2" />
+  <link rel="stylesheet" href="./account-entry.css?v=20261211-1" />
 </head>
 <body class="auth-page">
   <header class="marketing-nav">
@@ -39,12 +40,24 @@
         <button class="text-button auth-reset" id="mfa-use-another-account" type="button">Use a different account</button>
       </form>
       <button class="text-button auth-reset" id="reset-password" type="button">Send a password reset email</button>
+      <details class="account-shortcut" id="phone-install-guide">
+        <summary>Add MealDaddy to your phone</summary>
+        <p>After you sign in or finish creating your account, open your dashboard on your phone. Save that page for one-tap access to your meals.</p>
+        <p><strong>iPhone &middot; Safari</strong><br>Tap <strong>Share</strong> in the toolbar or page menu. Choose <strong>Add to Home Screen</strong>, turn on <strong>Open as Web App</strong> if offered, then tap <strong>Add</strong>.</p>
+        <p><strong>Android &middot; Chrome</strong><br>Open the three-dot menu. Choose <strong>Install and create shortcut</strong>, then <strong>Create shortcut</strong> and <strong>Add</strong>. If Chrome shows <strong>Add to Home screen</strong> or <strong>Install app</strong>, choose it and confirm.</p>
+      </details>
+      <details class="account-shortcut plan-options"><summary>Compare membership plans</summary>
+        <p><strong>Core &middot; $9.99/month</strong><br>MealDaddy manages the AI for text, voice, and photo logging. Eligible new members can try Core free for seven days. A payment method is required. Cancel before the trial ends to avoid the monthly charge. Up to 2,000 eligible trials can start each week.</p>
+        <p><strong>Bring your own API &middot; $6.99/month when available</strong><br>Monthly enrollment is coming soon. Your AI provider bills usage separately.</p>
+        <p><strong>Founding lifetime licenses</strong><br>Standard is $350 with MealDaddy-managed AI. BYOK is $250, plus your own provider&rsquo;s usage charges. Both include three years of maintenance. Beginning on the third purchase anniversary, maintenance renews annually at the then-current rate, currently $60 for Standard or $42 for BYOK. Rate increases require at least 60 days&rsquo; notice. You can cancel future renewals in Account &amp; Privacy.</p>
+        <p>Choose a plan in your account. The founding offer is subject to availability.</p>
+      </details>
       <p class="privacy-line">Creating an account does not require payment information. Stripe is used only if you later choose a paid membership.</p>
       <p class="privacy-line">Authentication is handled by MealDaddy's secured Supabase project. Passwords are never stored in this website code.</p>
       <p class="auth-status" id="auth-status" role="status" aria-live="polite"></p>
     </section>
   </main>
-  <script type="module" src="./auth.js?v=20261204-release-1"></script>
+  <script type="module" src="./auth.js?v=20261211-entry-2"></script>
   <script src="./register-sw.js?v=20260813-5"></script>
 </body>
 </html>

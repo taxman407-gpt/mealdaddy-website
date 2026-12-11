@@ -186,6 +186,13 @@ function renderSummary() {
     ["Coaching", answers.coaching_style || "Friendly"], ["Today priorities", normalizeMetricOrder(answers.today_metric_order, answers).map(metricLabel).join(" → ")], ["Biggest challenge", answers.biggest_challenge || "Not specified"]
   ];
   $("#setup-fields").innerHTML = `<div class="setup-summary">${rows.map(([label, value]) => `<div><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join("")}</div><aside class="setup-email-notice"><strong>Stay connected with MealDaddy</strong><p>By finishing setup, your account email will automatically receive occasional MealDaddy product updates, recipes, and service news.</p><p>You can opt out later in Profile &amp; Account or unsubscribe using the link included in every optional email.</p></aside>`;
+  $("#setup-fields").insertAdjacentHTML("beforeend", `
+    <aside class="setup-email-notice" aria-labelledby="phone-shortcut-title">
+      <h2 id="phone-shortcut-title">Add MealDaddy to your phone</h2>
+      <p>This step is optional. Tap <strong>Finish setup</strong> below. Once your dashboard opens on your phone, save it to your Home Screen for one-tap meal logging.</p>
+      <p><strong>iPhone (Safari)</strong> &mdash; Tap <strong>Share</strong> (or open the page menu to find it), then <strong>Add to Home Screen</strong>. Turn on <strong>Open as Web App</strong> if offered and tap <strong>Add</strong>.</p>
+      <p><strong>Android (Chrome)</strong> &mdash; Open the three-dot menu. Choose <strong>Install and create shortcut</strong>, then <strong>Create shortcut</strong> and <strong>Add</strong>. If your menu shows <strong>Add to Home screen</strong> or <strong>Install app</strong>, select it and confirm.</p>
+    </aside>`);
 }
 
 function render() {
