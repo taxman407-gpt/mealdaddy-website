@@ -3,7 +3,7 @@ import {resolveAiConnection} from "../_shared/ai-connection.mjs";
 import { createClient } from "npm:@supabase/supabase-js@2.54.0";
 import { requireConditionalMfa } from "../_shared/conditional-mfa.ts";
 
-const defaultModel = "gpt-5-mini";
+const defaultModel = "gpt-5.6-luna";
 const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, x-client-info, apikey, content-type", "access-control-allow-methods": "POST, OPTIONS", "content-type": "application/json" };
 const json = (body: unknown, status=200) => new Response(JSON.stringify(body), { status, headers: cors });
 const outputText = (response: any) => (response.output || []).flatMap((item: any) => item.content || []).find((part: any) => part.type === "output_text")?.text || "";
@@ -52,7 +52,7 @@ Deno.serve(async (request) => {
   const release=()=>admin.rpc("release_ai_usage",{requested_reservation_id:reservationId,requested_user_id:user.id});
   const system=`You are MealDaddy AI. Create an original at-home recipe inspired by the user's favorite meal; never claim it is a restaurant's proprietary recipe. The ${detail} version must include exact quantities, a department-grouped shopping list, complete instructions, substitutions, estimated per-serving nutrition, and a 0-10 food-impact inflammation estimate. Respect every allergy, restriction, preference, and stated requirement. ${detail==="quick"?"Favor common ingredients, fewer steps, and about 30 minutes when practical.":"Favor a closer restaurant-style result with sauces and technique details."}`;
   const input=`Favorite meal:\n${source}\n\nPrivate personalization requirements:\n${JSON.stringify(personalContext)}`;
-  const aiBody:any={model,store:false,reasoning:{effort:"minimal"},max_output_tokens:detail==="quick"?2200:3500,input:[{role:"system",content:[{type:"input_text",text:system}]},{role:"user",content:[{type:"input_text",text:input}]}],text:{verbosity:"low",format:recipeFormat}};
+  const aiBody:any={model,store:false,reasoning:{effort:"low"},max_output_tokens:detail==="quick"?2200:3500,input:[{role:"system",content:[{type:"input_text",text:system}]},{role:"user",content:[{type:"input_text",text:input}]}],text:{verbosity:"low",format:recipeFormat}};
   if(search){aiBody.tools=[{type:"web_search"}];aiBody.tool_choice="auto";}
   let response:Response; try{response=await ai.call(aiBody)}catch{await release();return json({error:"Recipe generation could not be reached."},503)}
   if(!response.ok){await release();return json({error:"Recipe generation could not finish."},502)}

@@ -3,8 +3,8 @@ import { createClient } from "npm:@supabase/supabase-js@2.54.0";
 import { requireConditionalMfa } from "../_shared/conditional-mfa.ts";
 
 // Restaurant web search uses a model/configuration explicitly supported by the Responses API.
-const mealPlanningModel = "gpt-5-mini";
-const restaurantSearchModel = "gpt-5-mini";
+const mealPlanningModel = "gpt-5.6-luna";
+const restaurantSearchModel = "gpt-5.6-luna";
 const monthlyBudgetMicros = 3_000_000;
 const corsHeaders = {
   "access-control-allow-origin": "*",
@@ -384,7 +384,7 @@ Deno.serve(async (request) => {
       ],
       text: { verbosity: "low" }
   };
-  requestBody.reasoning = { effort: mode === "restaurant" ? "low" : "minimal" };
+  requestBody.reasoning = { effort: "low" };
   if (mode === "restaurant") {
     requestBody.tools = [{ type: "web_search" }];
     requestBody.tool_choice = "required";
@@ -468,7 +468,7 @@ Deno.serve(async (request) => {
     const formattingBody: Record<string, unknown> = {
       model: mealPlanningModel,
       store: false,
-      reasoning: { effort: "minimal" },
+      reasoning: { effort: "low" },
       max_output_tokens: 3200,
       input: [
         {

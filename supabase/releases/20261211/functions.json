@@ -211,5 +211,25 @@
     "replace": {
       "recipe-recreation/index.ts": "supabase/functions/recipe-recreation/index.ts"
     }
+  },
+  "release-20261204-coach-action": {
+    "version": 7,
+    "bundle_sha256": "044fd969bcf3bb2b1021cf8322e85a2af124c55849de39b00f39d5f7d9c39dd5",
+    "verify_jwt": true,
+    "entrypoint": "coach-action/index.ts",
+    "replace": {
+      "coach-action/index.ts": "supabase/functions/coach-action/index.ts",
+      "coach-action/menu-evidence.mjs": "supabase/functions/coach-action/menu-evidence.mjs"
+    }
+  },
+  "beta-coach-action": {
+    "version": 11,
+    "bundle_sha256": "711422c7c9a0794ad6e0c2623244566498870d811ad8961670dea98e30041d09",
+    "verify_jwt": true,
+    "entrypoint": "coach-action/index.ts",
+    "replace": {
+      "coach-action/index.ts": "supabase/functions/coach-action/index.ts",
+      "coach-action/menu-evidence.mjs": "supabase/functions/coach-action/menu-evidence.mjs"
+    }
   }
 }
