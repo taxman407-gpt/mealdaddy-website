@@ -1,9 +1,10 @@
+import { deleteMealEntry } from "./meal-entry-deletion.js?v=20261211-1";
 import { createByokVault } from "./byok-vault.js?v=20261206-byok-1";
 import { initializePhotoCamera } from "./photo-camera.js?v=20261206-menu-2";
 import { mealPhotoPaths, withAfterPhoto, photoMetadata, mealPhotoControls, renderPendingPhotos, addMealPhotos, showSavedPhotos, uploadMealPhotos } from "./meal-photos.js?v=20261206-photo-portion-4";
 import { createDraftNavigation } from "./draft-navigation.js?v=20261204-release-1";
 import { reviewedPhotoDescription } from "./photo-review.js?v=20261204-release-1";
-import { createMealDrafts } from "./meal-drafts.js?v=20261204-release-1";
+import { createMealDrafts } from "./meal-drafts.js?v=20261211-1";
 import { splitMealPortion, mealDescriptionWithPortion, scaleSavedMealPortion } from "./meal-portion.js?v=20261204-release-1";
 import { invokeAuthenticated, supabase, requireSession } from "./supabase-client.js?v=20261204-release-1";
 import { reportSavedEstimate } from "./entry-reliability.js?v=20261204-release-1";
@@ -2379,24 +2380,65 @@ $("#entry-form").addEventListener("click", (event) => {
   renderPendingPhotos(form); saveQuickDraft();
 });
 
-$("#restaurant-meal-photo").addEventListener("change", event => {
+function confirmRestaurantPhotoAttachment(dialog) {
+  return new Promise(resolve => {
+    const listeners = new AbortController();
+    function finish(event) {
+      event.preventDefault();
+      listeners.abort();
+      dialog.close();
+      resolve(event.submitter?.value === "attach");
+    }
+    dialog.addEventListener("submit", finish, {signal: listeners.signal});
+    dialog.addEventListener("cancel", finish, {signal: listeners.signal});
+    dialog.showModal();
+  });
+}
+
+$("#restaurant-meal-photo").addEventListener("change", async event => {
   const files = [...event.target.files];
   event.target.value = "";
   if (!files.length) return;
-  if ($("#quick-entry").value.trim() || state.photo || quickLogSubmitting) {
-    toast("Finish or clear your existing Log draft before starting a restaurant meal.");
+  const dialog = $("#restaurant-photo-confirm");
+  if (dialog.open) return;
+  if (quickLogSubmitting || $("#use-saved-food-match").disabled) {
+    toast("Your meal is being saved. Wait for it to finish.");
     return;
   }
+
   const form = $("#entry-form");
+  const description = $("#quick-entry").value.trim();
+  const hasDraft = Boolean(description || state.photo || form.mealPhotoFiles?.length || restaurantQuickContext);
+  if (hasDraft) {
+    const category = $("#meal-label").value;
+    if (category === "Hydration") {
+      toast("Your current draft is hydration only. Open Log and choose a meal category to attach food photos.");
+      return;
+    }
+    const requestId = quickRequestId;
+    $("#restaurant-photo-draft").textContent = [category, entryDateDisplayLabel(selectedQuickEntryDate()), description].filter(Boolean).join(" · ");
+    const attach = dialog.querySelector('[value="attach"]');
+    attach.textContent = files.length === 1 ? "Add photo to my current meal" : "Add photos to my current meal";
+    if (!await confirmRestaurantPhotoAttachment(dialog)) return;
+    if (quickRequestId !== requestId || quickLogSubmitting || $("#use-saved-food-match").disabled) {
+      toast("Your meal draft changed. Open Log to review it before adding photos.");
+      return;
+    }
+  }
+
   try { addMealPhotos(form, {}, files); }
   catch (error) { toast(error.message); return; }
   state.photo = form.mealPhotoFiles[0];
-  $("#meal-label").value = defaultMealLabel();
-  resetQuickEntryDate();
+  if (!hasDraft) {
+    $("#meal-label").value = defaultMealLabel();
+    resetQuickEntryDate();
+  }
+  hideSavedFoodMatchPrompt();
+  setQuickLogBusy(false);
   showAppView("log");
   saveQuickDraft();
   $("#quick-entry").focus();
-  toast("Meal photo ready. Add what you ate, then select Log.");
+  toast(hasDraft ? "Your meal draft is ready to review. Select Log when you’re ready." : "Meal photo ready. Add what you ate, then select Log.");
 });
 
 function clearCoachPhoto() {
@@ -2516,7 +2558,7 @@ function renderRecipePlan(recipe, savedRecipeId, cache) {
   if (!recipe || !Array.isArray(recipe.ingredients) || !Array.isArray(recipe.instructions)) return false;
   const result = $("#coach-action-result");
   const nutrition = recipe.nutrition || {};
-  const cacheLabel = cache === "private" ? "Your saved recipe" : cache === "shared" ? "MealDaddy recipe library" : "Newly personalized";
+  const cacheLabel = cache === "private" ? "Your saved recipe" : "Newly personalized";
   result.innerHTML = `<article class="recipe-card" data-saved-recipe-id="${escapeHtml(String(savedRecipeId || ""))}">
     <div><span class="beta-tag">Beta Test</span><h3>${escapeHtml(String(recipe.title || "Personalized favorite"))}</h3><p>${escapeHtml(String(recipe.summary || ""))}</p></div>
     <div class="recipe-meta"><span>${escapeHtml(String(recipe.detail_level || "quick"))}</span><span>${escapeHtml(String(recipe.servings || 1))} servings</span><span>${escapeHtml(cacheLabel)}</span></div>
@@ -3274,24 +3316,17 @@ $("#ledger-list").addEventListener("click", async (event) => {
   }
   if (deleteButton) {
     const entry = entryById(deleteButton.dataset.deleteEntry);
-    if (!entry || !window.confirm(`Delete “${entry.description}”? This removes it from your history and cannot be undone.`)) return;
+    if (!entry || !window.confirm(`Delete “${entry.description}”? This permanently removes the entry and its attached meal photos.`)) return;
     deleteButton.disabled = true;
     deleteButton.textContent = "Deleting...";
-    const { data, error } = await supabase
-      .from("ledger_entries")
-      .delete()
-      .eq("id", entry.id)
-      .eq("user_id", user.id)
-      .select("id")
-      .maybeSingle();
-    if (error || !data) {
-      toast(error?.message || "The entry could not be deleted.");
+    try {
+      await deleteMealEntry(supabase, user.id, entry.id, mealPhotoPaths);
+    } catch (error) {
+      toast(error?.message || "The entry could not be deleted. Please try again.");
       deleteButton.disabled = false;
       deleteButton.textContent = "Delete entry";
       return;
     }
-    const photoPaths = [...mealPhotoPaths(entry.nutrition_estimate), entry.nutrition_estimate?.after_photo_path].filter(path => typeof path === "string" && path.startsWith(`${user.id}/`) && !path.includes('..'));
-    if (photoPaths.length) await supabase.storage.from('meal-photos').remove(photoPaths);
     await loadLedger();
     toast("Entry deleted. You can log it again whenever you’re ready.");
   }

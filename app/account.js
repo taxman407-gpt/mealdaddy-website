@@ -1,3 +1,4 @@
+import { createMealDrafts } from "./meal-drafts.js?v=20261211-1";
 import { invokeAuthenticated, supabase, requireSession } from "./supabase-client.js?v=20261204-release-1";
 import { clearLocalSavedFoods, getDeviceSavedFoods } from "./saved-foods-store.js?v=20261204-release-1";
 import { metricLabel, normalizeMetricOrder, normalizeOptionalMetrics } from "./metric-order.js?v=20261004-3";
@@ -913,7 +914,12 @@ $("#delete-account").addEventListener("click", async () => {
     });
     if (error) throw error;
     if (!data?.ok) throw new Error("Account deletion was not confirmed.");
-    await clearLocalSavedFoods(user.id).catch(() => {});
+    const cleanup = await Promise.allSettled([
+      clearLocalSavedFoods(user.id), createMealDrafts(user.id).clearAll()
+    ]);
+    if (cleanup.some(result => result.status === "rejected")) {
+      window.alert("Your account was deleted. To remove remaining drafts on this device, clear MealDaddy site data in your browser settings.");
+    }
     await supabase.auth.signOut({ scope: "local" });
     location.replace("./auth.html?account=deleted");
   } catch (error) {

@@ -16,7 +16,9 @@ function words(value) {
 
 function addressWords(value) {
   const short = { west:"w", east:"e", south:"s", north:"n", street:"st", road:"rd", avenue:"ave", boulevard:"blvd", drive:"dr", lane:"ln", highway:"hwy", suite:"ste" };
-  return words(value).replace(/ (?:usa|united states(?: of america)?)$/, "").split(" ").map(word => short[word] || word).join(" ");
+  // Some location directories print both the postal abbreviation and state name.
+  const address = clean(value).replace(/\b([A-Z]{2})\s*\([A-Za-z ]+\)(?=\s*,?\s*\d{5}\b)/g, "$1");
+  return words(address).replace(/ (?:usa|united states(?: of america)?)$/, "").split(" ").map(word => short[word] || word).join(" ");
 }
 
 function plain(html) {
@@ -58,6 +60,25 @@ export function webMenu(html, branch, context) {
   for (const match of visible.matchAll(/<([\w-]+)\b[^>]*\bclass=["'][^"']*\b(?:menu-item-name|menu-item-title|item-title|menuItemName)\b[^"']*["'][^>]*>([\s\S]*?)<\/\1>/gi)) {
     const title = plain(match[2]);
     if (!items.has(words(title))) add(title);
+  }
+  if (URL.canParse(branch.url) && new URL(branch.url).origin === "https://locations.tacobell.com") {
+    // The verified location page links each named product to its own order store.
+    const links = [];
+    const stores = new Set();
+    for (const match of visible.matchAll(/<a\b[^>]*?\shref=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a\s*>/gi)) {
+      const href = clean(match[1]);
+      if (!URL.canParse(href)) continue;
+      const url = new URL(href);
+      const store = url.searchParams.get("store");
+      if (url.origin !== "https://www.tacobell.com" || !/^\d+$/.test(store || "")) continue;
+      if (/^\/food\/?$/.test(url.pathname)) stores.add(store);
+      const product = url.pathname.match(/^\/food\/[a-z0-9-]+\/([a-z0-9-]+)\/?$/);
+      const title = plain(match[2]);
+      if (product && words(title) === words(product[1])) links.push({store, title});
+    }
+    if (stores.size === 1) {
+      for (const link of links) if (stores.has(link.store) && !items.has(words(link.title))) add(link.title);
+    }
   }
   return [...items.values()];
 }

@@ -164,6 +164,7 @@ const accountWasDeleted = new URLSearchParams(location.search).get("account") ==
 function setMode(nextMode) {
   mode = nextMode;
   const signingUp = mode === "signup";
+  document.getElementById("phone-install-guide").open = signingUp;
   document.querySelector("#signup-adult-label").hidden = !signingUp;
   document.querySelector("#signup-adult").required = signingUp;
   document.querySelector("#signin-tab").classList.toggle("is-active", !signingUp);
@@ -179,6 +180,7 @@ function setMode(nextMode) {
 
 document.querySelector("#signin-tab").addEventListener("click", () => setMode("signin"));
 document.querySelector("#signup-tab").addEventListener("click", () => setMode("signup"));
+if (new URLSearchParams(location.search).get("mode") === "signup") setMode("signup");
 recoveryCode.addEventListener("input", (event) => {
   event.target.value = String(event.target.value || "").replace(/\D/g, "").slice(0, 6);
 });

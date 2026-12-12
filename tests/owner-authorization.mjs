@@ -55,36 +55,45 @@ assert.match(
   /grant execute on function public\.bootstrap_owner_account\(uuid\) to service_role/i
 );
 
-const aalIndex = helper.indexOf('jwt.aal !== "aal2" || jwt.subject !== user.id');
-const factorIndex = helper.indexOf("admin.auth.admin.mfa.listFactors");
-const configuredIdIndex = helper.indexOf('configuredValues("MEALDADDY_ADMIN_USER_IDS")');
-const registryIndex = helper.indexOf('.from("owner_accounts")');
-const configuredFallbackGuardIndex = helper.indexOf("if (configuredOwnerIds.length)");
-const legacyEmailIndex = helper.indexOf('configuredValues("FEEDBACK_ADMIN_EMAILS")');
-const bootstrapIndex = helper.indexOf('admin.rpc("bootstrap_owner_account"');
-for (const [label, index] of [
-  ["AAL2 check", aalIndex],
-  ["live factor lookup", factorIndex],
-  ["configured ID lookup", configuredIdIndex],
-  ["owner registry lookup", registryIndex],
-  ["configured-ID fallback guard", configuredFallbackGuardIndex],
-  ["legacy email lookup", legacyEmailIndex],
-  ["bootstrap RPC", bootstrapIndex]
-]) {
-  assert.ok(index >= 0, `${label} is required.`);
+const { resolveOwnerIdentity } = await import("../supabase/functions/_shared/owner-authorization.ts");
+const env = new Map();
+globalThis.Deno = { env: { get: key => env.get(key) } };
+const registry = (ids, error = null) => ({
+  from(table) {
+    assert.equal(table, "owner_accounts");
+    return { select() { return { limit(count) {
+      assert.equal(count, 2);
+      return { data: ids.map(user_id => ({ user_id })), error };
+    } }; } };
+  }
+});
+const owner = { id: "owner", email: "owner@example.invalid", email_confirmed_at: "confirmed" };
+const member = { ...owner, id: "member" };
+assert.equal(await resolveOwnerIdentity(registry(["owner"]), owner), "registered");
+assert.equal(await resolveOwnerIdentity(registry(["owner"]), member), "none");
+env.set("MEALDADDY_ADMIN_USER_IDS", "member");
+assert.equal(await resolveOwnerIdentity(registry(["owner"]), member), "none");
+assert.equal(await resolveOwnerIdentity(registry(["owner"]), owner), "none");
+assert.equal(await resolveOwnerIdentity(registry([]), member), "bootstrap");
+env.set("MEALDADDY_ADMIN_USER_IDS", "owner,member");
+assert.equal(await resolveOwnerIdentity(registry([]), owner), "none");
+env.clear();
+env.set("FEEDBACK_ADMIN_EMAILS", owner.email);
+assert.equal(await resolveOwnerIdentity(registry([]), owner), "bootstrap");
+assert.equal(await resolveOwnerIdentity(registry([]), { ...owner, email_confirmed_at: null }), "none");
+assert.equal(await resolveOwnerIdentity(registry(["owner","member"]), owner), "none");
+await assert.rejects(resolveOwnerIdentity(registry([], Error("test")), owner));
+const guard = helper.slice(helper.indexOf("export async function requireOwnerAuthorization"));
+const gates = ['jwt.aal !== "aal2" || jwt.subject !== user.id', "mfa.listFactors", "await resolveOwnerIdentity", 'admin.rpc("bootstrap_owner_account"'];
+let previous = -1;
+for (const gate of gates) {
+  const at = guard.indexOf(gate);
+  assert.ok(at > previous, gate);
+  previous = at;
 }
-assert.ok(aalIndex < configuredIdIndex && factorIndex < configuredIdIndex);
-assert.ok(aalIndex < registryIndex && factorIndex < registryIndex);
-assert.ok(aalIndex < bootstrapIndex && factorIndex < bootstrapIndex);
-assert.ok(
-  registryIndex < configuredFallbackGuardIndex &&
-    configuredFallbackGuardIndex < legacyEmailIndex &&
-    legacyEmailIndex < bootstrapIndex
-);
-assert.match(helper, /factor\.status === "verified"/);
-assert.match(helper, /factor\.factor_type === "totp" \|\| factor\.factor_type === "phone"/);
-assert.match(helper, /subject: typeof payload\.sub === "string" \? payload\.sub : ""/);
-assert.match(helper, /user\.email_confirmed_at \? normalizeEmail\(user\.email\) : ""/);
+assert.match(guard, /factor\.status === "verified"/);
+assert.match(guard, /factor\.factor_type === "totp" \|\| factor\.factor_type === "phone"/);
+assert.match(read("supabase/functions/owner-access-status/index.ts"), /await resolveOwnerIdentity/);
 assert.doesNotMatch(helper, /console\.(?:log|info|warn|error)/);
 
 for (const functionName of ["manage-family-access", "summarize-feedback"]) {

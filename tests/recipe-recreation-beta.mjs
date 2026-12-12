@@ -11,12 +11,13 @@ const ownerHtml=readFileSync(new URL("../app/feedback-insights.html",import.meta
 assert.match(html,/Recreate a Favorite Meal[\s\S]*?Beta/);
 assert.match(html,/Quick &amp; Close[\s\S]*?Detailed Recreation/);
 assert.match(html,/You’re among the first people helping MealDaddy refine this feature/);
-assert.match(app,/private[\s\S]*?shared[\s\S]*?Newly personalized/);
+assert.match(app,/private[\s\S]*?Newly personalized/);
 assert.match(app,/recipe_beta_feedback/);
 assert.match(edge,/cache:"private",aiCostMicros:0/);
-assert.match(edge,/cache:"shared",aiCostMicros:0/);
+assert.doesNotMatch(edge, /\.from\("shared_recipe_templates"\)|cache:"shared"/);
+assert.match(edge, /\.eq\("user_id",user\.id\)\.eq\("request_key",requestKey\)/);
 assert.match(edge,/requested_kind:"recipe-recreation"/);
-assert.match(edge,/source_description:String\(recipe\.title/);
+assert.match(edge,/source_description:source/);
 assert.doesNotMatch(edge,/source_description:genericSource/);
 assert.match(migration,/create table if not exists public\.saved_recipes/);
 assert.match(migration,/create table if not exists public\.shared_recipe_templates/);

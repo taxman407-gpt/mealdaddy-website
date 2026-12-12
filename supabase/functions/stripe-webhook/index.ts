@@ -15,6 +15,12 @@ function namedKey(variable: string, fallback: string) {
   }
 }
 
+function agreeOnOwner(...references: Array<string | null | undefined>) {
+  const owners = new Set(references.filter((value): value is string => Boolean(value)));
+  if (owners.size !== 1) throw new Error("Billing account references are missing or inconsistent.");
+  return [...owners][0];
+}
+
 function unixDate(value: number | null | undefined) {
   return value ? new Date(value * 1000).toISOString() : null;
 }
@@ -64,11 +70,21 @@ Deno.serve(async (request) => {
 
   const customerId = (subscription: Stripe.Subscription) =>
     typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id;
+  const checkoutOwner = async (session: Stripe.Checkout.Session) => {
+    const { data, error } = await admin.from("stripe_checkout_sessions")
+      .select("user_id").eq("checkout_session_id", session.id).maybeSingle();
+    if (error) throw new Error("Checkout ownership could not be verified.");
+    return agreeOnOwner(session.metadata?.user_id, session.client_reference_id, data?.user_id);
+  };
   const saveSubscription = async (
     userId: string,
     subscription: Stripe.Subscription,
     planKey: string | null
   ) => {
+    const { data: bindings, error: lookupError } = await admin.from("subscriptions")
+      .select("user_id").or(`stripe_customer_id.eq.${customerId(subscription)},stripe_subscription_id.eq.${subscription.id}`);
+    if (lookupError) throw new Error("Subscription ownership could not be verified.");
+    agreeOnOwner(userId, subscription.metadata.user_id, ...(bindings ?? []).map(binding => binding.user_id));
     const { error } = await admin.from("subscriptions").upsert({
       user_id: userId,
       stripe_customer_id: customerId(subscription),
@@ -87,7 +103,7 @@ Deno.serve(async (request) => {
     const founding = await handleFoundingEvent(event, admin, stripe);
     if (!founding && event.type === "checkout.session.completed") {
       const session = event.data.object as Stripe.Checkout.Session;
-      const userId = session.metadata?.user_id ?? session.client_reference_id;
+      const userId = await checkoutOwner(session);
       if (!userId) throw new Error("Checkout session is missing its Meal Daddy user reference");
       const subscriptionId = typeof session.subscription === "string"
         ? session.subscription
@@ -121,7 +137,7 @@ Deno.serve(async (request) => {
 
     if (!founding && event.type === "checkout.session.expired") {
       const session = event.data.object as Stripe.Checkout.Session;
-      const userId = session.metadata?.user_id ?? session.client_reference_id;
+      const userId = await checkoutOwner(session);
       if (!userId) throw new Error("Expired Checkout Session is missing its Meal Daddy user reference");
       const { error: checkoutTrackingError } = await admin
         .from("stripe_checkout_sessions")
@@ -158,7 +174,7 @@ Deno.serve(async (request) => {
         .eq("stripe_subscription_id", subscription.id)
         .maybeSingle();
       if (existingError) throw new Error(`Subscription lookup failed (${existingError.code || "database"})`);
-      const userId = subscription.metadata.user_id || existing?.user_id;
+      const userId = agreeOnOwner(subscription.metadata.user_id, existing?.user_id);
       if (!userId) throw new Error("Subscription event is missing its Meal Daddy user reference");
       await saveSubscription(
         userId,

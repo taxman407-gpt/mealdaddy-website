@@ -44,6 +44,22 @@ function unavailable(): OwnerAuthorizationResult {
   };
 }
 
+/** Resolve the same designated identity for UI visibility and privileged actions. */
+export async function resolveOwnerIdentity(admin: SupabaseClient, user: OwnerUser): Promise<"registered" | "bootstrap" | "none"> {
+  const { data: owners, error } = await admin.from("owner_accounts").select("user_id").limit(2);
+  if (error || !Array.isArray(owners)) throw new Error("Owner registry unavailable.");
+  const ids = [...new Set(configuredValues("MEALDADDY_ADMIN_USER_IDS").map(value => value.toLowerCase()))];
+  if (owners.length) {
+    const matchesRegistry = owners.length === 1 && owners[0].user_id === user.id;
+    const consistent = ids.length === 0 || (ids.length === 1 && ids[0] === user.id);
+    return matchesRegistry && consistent ? "registered" : "none";
+  }
+  if (ids.length) return ids.length === 1 && ids[0] === user.id ? "bootstrap" : "none";
+  const emails = [...new Set(configuredValues("FEEDBACK_ADMIN_EMAILS").map(normalizeEmail))];
+  const verifiedEmail = user.email_confirmed_at ? normalizeEmail(user.email) : "";
+  return verifiedEmail && emails.length === 1 && emails[0] === verifiedEmail ? "bootstrap" : "none";
+}
+
 /**
  * Call only after auth.getUser() has validated this same bearer token and user.
  * Every owner path requires an aal2 session backed by a currently verified
@@ -79,30 +95,14 @@ export async function requireOwnerAuthorization(
     return denied("A current owner authenticator is required.");
   }
 
-  const configuredOwnerIds = configuredValues("MEALDADDY_ADMIN_USER_IDS");
-  if (configuredOwnerIds.includes(user.id)) return { ok: true };
-
-  let registryResult;
+  let identity;
   try {
-    registryResult = await admin
-      .from("owner_accounts")
-      .select("user_id")
-      .eq("user_id", user.id)
-      .maybeSingle();
+    identity = await resolveOwnerIdentity(admin, user);
   } catch {
     return unavailable();
   }
-  if (registryResult.error) return unavailable();
-  if (registryResult.data) return { ok: true };
-  if (configuredOwnerIds.length) {
-    return denied("This account is not authorized to use owner tools.");
-  }
-
-  const verifiedEmail = user.email_confirmed_at ? normalizeEmail(user.email) : "";
-  const legacyOwnerEmails = configuredValues("FEEDBACK_ADMIN_EMAILS").map(normalizeEmail);
-  if (!verifiedEmail || !legacyOwnerEmails.includes(verifiedEmail)) {
-    return denied("This account is not authorized to use owner tools.");
-  }
+  if (identity === "registered") return { ok: true };
+  if (identity !== "bootstrap") return denied("This account is not authorized to use owner tools.");
 
   let bootstrapResult;
   try {

@@ -1,3 +1,4 @@
+import { resolveOwnerIdentity } from "../_shared/owner-authorization.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.54.0";
 
 const corsHeaders = {
@@ -16,11 +17,6 @@ function json(payload: unknown, status = 200) {
       "vary": "Authorization"
     }
   });
-}
-
-function configuredValues(name: string) {
-  return [...new Set((Deno.env.get(name) ?? "")
-    .split(",").map((value) => value.trim().toLowerCase()).filter(Boolean))];
 }
 
 /**
@@ -56,32 +52,8 @@ Deno.serve(async (request: Request) => {
     const user = data?.user;
     if (authError || !user) return json({ error: "Authentication required." }, 401);
 
-    const { data: owners, error: registryError } = await admin
-      .from("owner_accounts").select("user_id").limit(2);
-    if (registryError || !Array.isArray(owners)) {
-      return json({ error: "Owner access could not be checked." }, 503);
-    }
-
-    // Only one designated owner may see this entry point. An existing immutable
-    // registry takes precedence; do not expand it via an email or profile claim.
-    if (owners.length > 0) {
-      return json({ ok: true, isOwner: owners.length === 1 && owners[0].user_id === user.id });
-    }
-
-    const ownerIds = configuredValues("MEALDADDY_ADMIN_USER_IDS");
-    if (ownerIds.length > 0) {
-      return json({ ok: true, isOwner: ownerIds.length === 1 && ownerIds[0] === user.id.toLowerCase() });
-    }
-
-    // Recognize the existing legacy owner before their first MFA bootstrap,
-    // without performing that bootstrap or granting administrative privileges.
-    const ownerEmails = configuredValues("FEEDBACK_ADMIN_EMAILS");
-    const verifiedEmail = user.email_confirmed_at && typeof user.email === "string"
-      ? user.email.trim().toLowerCase() : "";
-    return json({
-      ok: true,
-      isOwner: ownerEmails.length === 1 && Boolean(verifiedEmail) && ownerEmails[0] === verifiedEmail
-    });
+    const identity = await resolveOwnerIdentity(admin, user);
+    return json({ ok: true, isOwner: identity !== "none" });
   } catch {
     return json({ error: "Owner access could not be checked." }, 503);
   }

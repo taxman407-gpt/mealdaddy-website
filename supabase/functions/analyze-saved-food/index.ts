@@ -98,15 +98,13 @@ Deno.serve(async (request) => {
     return json({ error: "Invalid request." }, 400);
   }
 
-  if (!textOnly && (
-    !photoPath ||
-    !photoPath.startsWith(`${user.id}/`) ||
-    !photoPath.slice(user.id.length + 1).startsWith("food-scan-") ||
-    photoPath.length > 700 ||
-    photoPath.includes("..")
-  )) {
-    return json({ error: "A valid private photo is required." }, 400);
-  }
+  // Only the authenticated member's temporary scan may be read or cleaned up.
+  // Text-only requests never acquire a storage object.
+  const scanPrefix = `${user.id}/food-scan-`;
+  const scanName = photoPath.startsWith(scanPrefix) ? photoPath.slice(scanPrefix.length) : "";
+  const validScan = photoPath.length <= 700 && /^[a-zA-Z0-9._-]+$/.test(scanName) && !scanName.includes("..");
+  if (!textOnly && !validScan) return json({ error: "A valid private photo is required." }, 400);
+  const temporaryScanPath = !textOnly && validScan ? photoPath : null;
   if (textOnly && !context) return json({ error: "A food or recipe description is required." }, 400);
 
   const admin = createClient(supabaseUrl, serviceKey);
@@ -124,8 +122,8 @@ Deno.serve(async (request) => {
 
     let photo: Blob | null = null;
     let photoType = "";
-    if (!textOnly) {
-      const { data, error: photoError } = await admin.storage.from("meal-photos").download(photoPath);
+    if (temporaryScanPath) {
+      const { data, error: photoError } = await authClient.storage.from("meal-photos").download(temporaryScanPath);
       photo = data;
       if (photoError || !photo) return json({ error: "The private photo could not be read." }, 400);
       if (photo.size > maxPhotoBytes) return json({ error: "The photo must be no larger than 8 MB." }, 400);
@@ -337,9 +335,9 @@ Deno.serve(async (request) => {
         console.error("Saved-food AI reservation release could not be reached");
       }
     }
-    if (photoPath) {
+    if (temporaryScanPath) {
       try {
-        const { error: cleanupError } = await admin.storage.from("meal-photos").remove([photoPath]);
+        const { error: cleanupError } = await authClient.storage.from("meal-photos").remove([temporaryScanPath]);
         if (cleanupError) console.error("Temporary saved-food photo cleanup failed", cleanupError.message);
       } catch {
         console.error("Temporary saved-food photo cleanup could not be reached");

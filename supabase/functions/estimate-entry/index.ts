@@ -71,9 +71,6 @@ Deno.serve(async (request) => {
   // supabase-js 2.54 treats sb_secret keys as Bearer JWTs; retain the existing legacy server key.
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? namedKey("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
   const openAiKey = Deno.env.get("OPENAI_API_KEY");
-  const stripeKey = Deno.env.get("STRIPE_SECRET_KEY");
-  const corePriceId = Deno.env.get("STRIPE_CORE_PRICE_ID");
-  const byoPriceId = Deno.env.get("STRIPE_BYO_PRICE_ID");
   if (!supabaseUrl || !anonKey || !serviceKey) return json({ error: "Nutrition estimation is not configured." }, 503);
 
   const authClient = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: authHeader } } });
@@ -123,7 +120,8 @@ Deno.serve(async (request) => {
   const adult = await requireAdultEligibility(admin,user.id);
   if (!adult.ok) return json({error:adult.error},adult.status);
   let hasLifetimeByok = false;
-  let { data: membership } = await admin.from("subscriptions").select("plan_key,status").eq("user_id", user.id).maybeSingle();
+  let { data: membership, error: membershipError } = await admin.from("subscriptions").select("plan_key,status").eq("user_id", user.id).maybeSingle();
+  if (membershipError) return json({ error: "Membership could not be verified. Please try again." }, 503);
   if (!PRIVATE_BETA_DEPLOYMENT || Deno.env.get("ENABLE_LIFETIME_BILLING") === "true") {
     const { data: license, error: licenseError } = await admin.from("lifetime_licenses").select("plan_key,status,purchased_at,maintenance_paid_through").eq("user_id", user.id).maybeSingle();
     if (licenseError) return json({ error: "Lifetime access could not be verified." }, 503);
@@ -134,62 +132,9 @@ Deno.serve(async (request) => {
   const { data: complimentaryGrant } = await admin.from("complimentary_access_grants").select("access_type,plan_key,status").eq("user_id", user.id).maybeSingle();
   const hasComplimentaryAccess = ["family", "beta"].includes(complimentaryGrant?.access_type) && complimentaryGrant.status === "active";
   if (hasComplimentaryAccess && !["trialing", "active"].includes(membership?.status)) membership = {plan_key:complimentaryGrant.plan_key || "core",status:"active"};
-  if ((!membership || !["trialing", "active"].includes(membership.status)) && !hasComplimentaryAccess && user.email && stripeKey) {
-    const stripeHeaders = { authorization: `Bearer ${stripeKey}` };
-    const customerResponse = await fetch(`https://api.stripe.com/v1/customers?email=${encodeURIComponent(user.email)}&limit=10`, { headers: stripeHeaders });
-    if (customerResponse.ok) {
-      const customers = (await customerResponse.json()).data ?? [];
-      for (const customer of customers) {
-        const subscriptionsResponse = await fetch(`https://api.stripe.com/v1/subscriptions?customer=${encodeURIComponent(customer.id)}&status=all&limit=10`, { headers: stripeHeaders });
-        if (!subscriptionsResponse.ok) continue;
-        const subscriptions = (await subscriptionsResponse.json()).data ?? [];
-        const current = subscriptions.find((subscription: any) => subscription.metadata?.billing_purpose !== "founding_lifetime_annual_maintenance" && ["trialing", "active"].includes(String(subscription.status)));
-        if (!current) continue;
-        const priceId = current.items?.data?.[0]?.price?.id;
-        const metadataPlan = String(current.metadata?.plan_key ?? "");
-        const planKey = metadataPlan === "core" || metadataPlan === "byo" ? metadataPlan : priceId === byoPriceId ? "byo" : priceId === corePriceId ? "core" : null;
-        if (!planKey) continue;
-        await admin.from("subscriptions").upsert({
-          user_id: user.id, stripe_customer_id: customer.id, stripe_subscription_id: current.id,
-          plan_key: planKey, status: current.status,
-          trial_ends_at: current.trial_end ? new Date(current.trial_end * 1000).toISOString() : null,
-          current_period_ends_at: current.current_period_end ? new Date(current.current_period_end * 1000).toISOString() : null,
-          cancel_at_period_end: Boolean(current.cancel_at_period_end), updated_at: new Date().toISOString()
-        });
-        membership = { plan_key: planKey, status: current.status };
-        break;
-      }
-    }
-  }
-  if (stripeKey && !hasComplimentaryAccess && (!membership || !["trialing", "active"].includes(membership.status))) {
-    const stripeHeaders = { authorization: `Bearer ${stripeKey}` };
-    const sessionsResponse = await fetch(`https://api.stripe.com/v1/checkout/sessions?client_reference_id=${encodeURIComponent(user.id)}&status=complete&limit=10`, { headers: stripeHeaders });
-    if (sessionsResponse.ok) {
-      const sessions = (await sessionsResponse.json()).data ?? [];
-      for (const session of sessions) {
-        if (typeof session.subscription !== "string" || session.metadata?.billing_purpose === "founding_lifetime_annual_maintenance") continue;
-        const subscriptionResponse = await fetch(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(session.subscription)}`, { headers: stripeHeaders });
-        if (!subscriptionResponse.ok) continue;
-        const current = await subscriptionResponse.json();
-        if (!["trialing", "active"].includes(String(current.status))) continue;
-        const priceId = current.items?.data?.[0]?.price?.id;
-        const metadataPlan = String(current.metadata?.plan_key ?? session.metadata?.plan_key ?? "");
-        const planKey = metadataPlan === "core" || metadataPlan === "byo" ? metadataPlan : priceId === byoPriceId ? "byo" : priceId === corePriceId ? "core" : null;
-        if (!planKey) continue;
-        await admin.from("subscriptions").upsert({
-          user_id: user.id, stripe_customer_id: typeof session.customer === "string" ? session.customer : null,
-          stripe_subscription_id: current.id, plan_key: planKey, status: current.status,
-          trial_ends_at: current.trial_end ? new Date(current.trial_end * 1000).toISOString() : null,
-          current_period_ends_at: current.current_period_end ? new Date(current.current_period_end * 1000).toISOString() : null,
-          cancel_at_period_end: Boolean(current.cancel_at_period_end), updated_at: new Date().toISOString()
-        });
-        membership = { plan_key: planKey, status: current.status };
-        break;
-      }
-    }
-  }
+  // Paid access is activated only after the signed billing webhook commits the account's subscription.
   if (!hasComplimentaryAccess && (!["core", "byo"].includes(membership?.plan_key) || !["trialing", "active"].includes(membership.status))) {
-    return json({ error: "An active Meal Daddy membership is required." }, 402);
+    return json({ error: "An active MealDaddy membership is required. If you just checked out, wait a moment and try again." }, 402);
   }
   if (PRIVATE_BETA_DEPLOYMENT) {
     const beta=await admin.rpc("beta_access_for_user",{target_user_id:user.id});
