@@ -9,11 +9,16 @@ import worker from "../worker.js";
 
 const root = new URL("../", import.meta.url);
 const types = { ".html":"text/html", ".gif":"image/gif", ".png":"image/png", ".js":"text/javascript", ".css":"text/css", ".webmanifest":"application/manifest+json" };
+let testMealDraft = false;
 const assets = { async fetch(request) {
   const pathname = new URL(request.url).pathname;
+  if (testMealDraft && pathname === "/app/supabase-client.js") {
+    return new Response(await readFile(new URL("tests/browser/meal-draft-client.js",root)), {headers:{"Content-Type":types[".js"]}});
+  }
+  if (pathname === "/app/founding-availability.js") return new Response("", {headers:{"Content-Type":types[".js"]}});
   if (pathname === "/app/supabase-client.js") return new Response("export const supabase = {auth:{onAuthStateChange(){}, async getSession(){return {data:{session:null}}}}};", { headers: { "Content-Type": types[".js"] } });
   // Only the signed-in dashboard controller is stubbed. Launch handling and its service worker run normally.
-  if (pathname === "/app/app.js") return new Response("", { headers: { "Content-Type": types[".js"] } });
+  if (!testMealDraft && pathname === "/app/app.js") return new Response("", { headers: { "Content-Type": types[".js"] } });
   const file = pathname.endsWith("/") ? pathname + "index.html" : pathname;
   if (!(file === "/index.html" || file.startsWith("/assets/homepage/") || file.startsWith("/app/"))) return new Response(null, { status:404 });
   try { return new Response(await readFile(new URL("." + file, root)), { headers: { "Content-Type": types[extname(file)] || "application/octet-stream" } }); }
@@ -172,6 +177,34 @@ async function checkRelaunch() {
   await installed.wait("location.pathname === '/app/auth.html' && new URLSearchParams(location.search).get('mode') === 'recovery'");
   await send("PWA.uninstall",{manifestId});
   console.log("Repeated installed app launch preserved the draft. Explicit recovery launch reached account recovery.");
+  testMealDraft = true;
+  const mealTab = await makeTab();
+  try {
+    const page = await tab(mealTab);
+    await page.call("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    await page.call("Page.navigate",{url:origin+"/app/app.html?view=plan"});
+    await page.wait("document.querySelector('#greeting')?.textContent.includes('Photo Tester')");
+    const exercise = await readFile(new URL("tests/browser/restaurant-photo-flow.js",root),"utf8");
+    await page.evalPage(exercise);
+    await page.call("Page.reload");
+    await page.wait("document.querySelector('#entry-form')?.mealPhotoFiles?.length === 2");
+    await page.evalPage("document.querySelector('#log-entry').click()");
+    await page.wait("window.mealFixture?.rows.length === 1 && document.querySelector('#quick-entry').value === ''");
+    const {rows, uploads} = await page.evalPage("window.mealFixture");
+    assert.equal(rows.length,1);
+    assert.equal(uploads.length,2);
+    assert.deepEqual(rows[0].nutrition_estimate.photo_paths,uploads);
+    assert.equal(rows[0].nutrition_estimate.restaurant,"Taco Bell");
+    assert.deepEqual(rows[0].nutrition_estimate.substitutions,["No rice"]);
+    assert.match(rows[0].description,/my lunch notes/);
+    assert.equal(rows[0].meal_label,"Lunch");
+    assert.equal(rows[0].client_request_id,await page.evalPage("sessionStorage.expectedMealRequest"));
+    assert.equal(await page.evalPage("new Date(window.mealFixture.rows[0].occurred_at).toLocaleDateString('en-CA')"),await page.evalPage("sessionStorage.expectedMealDate"));
+    console.log("390px restaurant photo flow passed. Cancel preserved the draft. Two photos, the order and substitutions survived reload and logged as one meal.");
+  } finally {
+    testMealDraft = false;
+    await send("Target.closeTarget",{targetId:mealTab});
+  }
 }
 const stopped = Promise.withResolvers();
 chrome.once("error", stopped.reject);

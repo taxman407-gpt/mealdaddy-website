@@ -2380,24 +2380,54 @@ $("#entry-form").addEventListener("click", (event) => {
   renderPendingPhotos(form); saveQuickDraft();
 });
 
-$("#restaurant-meal-photo").addEventListener("change", event => {
+$("#restaurant-meal-photo").addEventListener("change", async event => {
   const files = [...event.target.files];
   event.target.value = "";
   if (!files.length) return;
-  if ($("#quick-entry").value.trim() || state.photo || quickLogSubmitting) {
-    toast("Finish or clear your existing Log draft before starting a restaurant meal.");
+  const dialog = $("#restaurant-photo-confirm");
+  if (dialog.open) return;
+  if (quickLogSubmitting || $("#use-saved-food-match").disabled) {
+    toast("Your meal is being saved. Wait for it to finish.");
     return;
   }
+
   const form = $("#entry-form");
+  const description = $("#quick-entry").value.trim();
+  const hasDraft = Boolean(description || state.photo || form.mealPhotoFiles?.length || restaurantQuickContext);
+  if (hasDraft) {
+    const category = $("#meal-label").value;
+    if (category === "Hydration") {
+      toast("Your current draft is hydration only. Open Log and choose a meal category to attach food photos.");
+      return;
+    }
+    const requestId = quickRequestId;
+    $("#restaurant-photo-draft").textContent = [category, entryDateDisplayLabel(selectedQuickEntryDate()), description].filter(Boolean).join(" · ");
+    const attach = dialog.querySelector('[value="attach"]');
+    attach.textContent = files.length === 1 ? "Add photo to my current meal" : "Add photos to my current meal";
+    dialog.returnValue = "";
+    const closed = new Promise(resolve => dialog.addEventListener("close", resolve, { once: true }));
+    dialog.showModal();
+    await closed;
+    if (dialog.returnValue !== "attach") return;
+    if (quickRequestId !== requestId || quickLogSubmitting || $("#use-saved-food-match").disabled) {
+      toast("Your meal draft changed. Open Log to review it before adding photos.");
+      return;
+    }
+  }
+
   try { addMealPhotos(form, {}, files); }
   catch (error) { toast(error.message); return; }
   state.photo = form.mealPhotoFiles[0];
-  $("#meal-label").value = defaultMealLabel();
-  resetQuickEntryDate();
+  if (!hasDraft) {
+    $("#meal-label").value = defaultMealLabel();
+    resetQuickEntryDate();
+  }
+  hideSavedFoodMatchPrompt();
+  setQuickLogBusy(false);
   showAppView("log");
   saveQuickDraft();
   $("#quick-entry").focus();
-  toast("Meal photo ready. Add what you ate, then select Log.");
+  toast(hasDraft ? "Your meal draft is ready to review. Select Log when you’re ready." : "Meal photo ready. Add what you ate, then select Log.");
 });
 
 function clearCoachPhoto() {

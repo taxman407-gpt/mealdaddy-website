@@ -466,8 +466,16 @@
   <section class="onboarding" id="onboarding" role="dialog" aria-modal="true" aria-labelledby="onboarding-title" hidden>
     <div class="onboarding-panel"><div class="step-indicator"><span class="is-active"></span><span></span><span></span></div><p class="eyebrow">A few basics first</p><h1 id="onboarding-title">How do you like to eat?</h1><p>Choose the closest fit. You can adjust individual preferences anytime.</p><div class="choice-grid" id="diet-options"></div><label class="select-field">Coaching tone<select id="tone-options"><option value="supportive">Supportive</option><option value="direct">Direct</option><option value="data_focused">Data-focused</option><option value="playful">Playful</option></select></label><button class="button button-primary full-button" id="continue-onboarding" type="button" disabled>Save my starting plan</button><p class="privacy-line">These preferences are protected by row-level security and can only be accessed by your account.</p></div>
   </section>
+  <dialog id="restaurant-photo-confirm" aria-labelledby="restaurant-photo-title" aria-describedby="restaurant-photo-draft">
+    <h2 id="restaurant-photo-title">Add to this meal?</h2>
+    <p id="restaurant-photo-draft" dir="auto"></p>
+    <form method="dialog" class="leftover-actions">
+      <button class="button button-primary" value="attach">Add photo to my current meal</button>
+      <button class="button button-quiet" value="cancel">Cancel</button>
+    </form>
+  </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="./app.js?v=20261211-privacy-1" type="module"></script>
+  <script src="./app.js?v=20261212-restaurant-photo-1" type="module"></script>
   <script src="./founding-availability.js?v=20261206-1" defer></script>
   <script src="./register-sw.js?v=20261211-launch-1"></script>
 </body>
