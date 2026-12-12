@@ -2380,6 +2380,21 @@ $("#entry-form").addEventListener("click", (event) => {
   renderPendingPhotos(form); saveQuickDraft();
 });
 
+function confirmRestaurantPhotoAttachment(dialog) {
+  return new Promise(resolve => {
+    const listeners = new AbortController();
+    function finish(event) {
+      event.preventDefault();
+      listeners.abort();
+      dialog.close();
+      resolve(event.submitter?.value === "attach");
+    }
+    dialog.addEventListener("submit", finish, {signal: listeners.signal});
+    dialog.addEventListener("cancel", finish, {signal: listeners.signal});
+    dialog.showModal();
+  });
+}
+
 $("#restaurant-meal-photo").addEventListener("change", async event => {
   const files = [...event.target.files];
   event.target.value = "";
@@ -2404,11 +2419,7 @@ $("#restaurant-meal-photo").addEventListener("change", async event => {
     $("#restaurant-photo-draft").textContent = [category, entryDateDisplayLabel(selectedQuickEntryDate()), description].filter(Boolean).join(" · ");
     const attach = dialog.querySelector('[value="attach"]');
     attach.textContent = files.length === 1 ? "Add photo to my current meal" : "Add photos to my current meal";
-    dialog.returnValue = "";
-    const closed = new Promise(resolve => dialog.addEventListener("close", resolve, { once: true }));
-    dialog.showModal();
-    await closed;
-    if (dialog.returnValue !== "attach") return;
+    if (!await confirmRestaurantPhotoAttachment(dialog)) return;
     if (quickRequestId !== requestId || quickLogSubmitting || $("#use-saved-food-match").disabled) {
       toast("Your meal draft changed. Open Log to review it before adding photos.");
       return;
