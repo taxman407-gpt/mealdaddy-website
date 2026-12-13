@@ -12,7 +12,7 @@ import { adaptiveHydrationGuidance } from "./adaptive-hydration.js?v=20261004-1"
 import { entryDateDisplayLabel, localDateValue as localEntryDateValue, occurredAtForEntryDate, quickDateOptions } from "./entry-date.js?v=20260813-4";
 import { estimatedAdultBmi, formatWeight, formatWeightChange, normalizeUnitSystem, parseHeightCm, shouldEnableWeightTracking, weightFromKg, weightToKg } from "./health-metrics.js?v=20260813-4";
 import { initializeSavedFoods } from "./saved-foods.js?v=20261204-release-1";
-import { normalizeRestaurantPlan, restaurantChoiceLetters, restaurantFitLabels, restaurantMapUrl, restaurantOptionToLedgerEntry, safeRestaurantSourceUrl } from "./restaurant-plan.js?v=20261206-menu-1";
+import { normalizeRestaurantPlan, restaurantChoiceLetters, restaurantFitLabels, restaurantMapUrl, restaurantOptionToLedgerEntry, safeRestaurantSourceUrl } from "./restaurant-plan.js?v=20261213-restaurant-flow-2";
 import { portionCompositionExplanation, estimateInflammationScore, inflammationBand, inflammationImpact, inflammationProgressBackgroundSize, summarizeInflammationEntries, summarizeInflammationReport, weightedInflammationScore } from "./inflammation-impact.js?v=20261204-release-1";
 import { resolvePrimaryEatingStyle } from "./profile-preferences.js?v=20260929-1";
 import { metricProgressSegments } from "./metric-progress.js?v=20260930-1";
@@ -2379,26 +2379,6 @@ $("#entry-form").addEventListener("click", (event) => {
   renderPendingPhotos(form); saveQuickDraft();
 });
 
-$("#restaurant-meal-photo").addEventListener("change", event => {
-  const files = [...event.target.files];
-  event.target.value = "";
-  if (!files.length) return;
-  if ($("#quick-entry").value.trim() || state.photo || quickLogSubmitting) {
-    toast("Finish or clear your existing Log draft before starting a restaurant meal.");
-    return;
-  }
-  const form = $("#entry-form");
-  try { addMealPhotos(form, {}, files); }
-  catch (error) { toast(error.message); return; }
-  state.photo = form.mealPhotoFiles[0];
-  $("#meal-label").value = defaultMealLabel();
-  resetQuickEntryDate();
-  showAppView("log");
-  saveQuickDraft();
-  $("#quick-entry").focus();
-  toast("Meal photo ready. Add what you ate, then select Log.");
-});
-
 function clearCoachPhoto() {
   state.coachPhoto = null;
   $("#coach-photo-input").value = "";
@@ -2491,8 +2471,8 @@ function openCoachAction(mode) {
       : "e.g. 30 minutes, cooking for two, something low carb";
   $("#coach-photo-field").hidden = recipeMode;
   $("#restaurant-menu-inputs").hidden = !restaurantMode;
-  $("#coach-photo-title").textContent = restaurantMode ? "Menu photo" : "Optional fridge or pantry photo";
-  $("#coach-photo-help").textContent = restaurantMode ? "Use a readable menu page for this location." : "Show Meal Daddy what ingredients are available.";
+  $("#coach-photo-title").textContent = restaurantMode ? "Optional menu photo" : "Optional fridge or pantry photo";
+  $("#coach-photo-help").textContent = restaurantMode ? "Take or choose a readable menu photo. MealDaddy also looks for menu and nutrition information online." : "Show Meal Daddy what ingredients are available.";
   $("#restaurant-location-field").hidden = !restaurantMode;
   $("#recipe-options").hidden = !recipeMode;
   if (recipeMode) {
@@ -2557,11 +2537,11 @@ function renderRestaurantPlan(rawPlan) {
         <p><strong>Portion to eat:</strong> ${escapeHtml(String(option.serving || "One order"))}</p>
         <p class="restaurant-choice-why">${escapeHtml(String(option.why || ""))}</p>
         <p class="restaurant-choice-source">${sourceUrl ? `<a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">View this location’s menu</a>${option.menu_checked_on ? " · checked " + escapeHtml(option.menu_checked_on) : ""}` : option.menu_source === "photo" ? "From your menu photo" : "From your pasted menu"} · ${published ? "Published nutrition" : "Estimated nutrition"}</p>
-        <button class="button button-quiet" type="button" data-review-restaurant-option="${index}">Review / photograph ${restaurantChoiceLetters[index]}</button>
-        ${option.carbs_unverified ? '<p>Confirm the crust label and portion before logging carbs.</p>' : `<button class="button" type="button" data-log-restaurant-option="${index}">Add ${restaurantChoiceLetters[index]} to Today’s Entries</button>`}
+        ${option.carbs_unverified ? '<p>Confirm the crust label and portion before logging carbs.</p>' : ""}
+        <button class="button button-primary" type="button" data-review-restaurant-option="${index}">Choose meal ${restaurantChoiceLetters[index]}</button>
       </article>`;
     }).join("")}
-    <p class="restaurant-plan-note">Nutrition varies by location, preparation, portion, and substitutions. Choosing an option adds the customized order to Today’s Entries. You can save it as a favorite from the entry afterward.</p>
+    <p class="restaurant-plan-note">Choose a meal to open its prefilled Log entry. When it arrives, take or choose meal photos (optional), confirm your order and portions, then Log. Nothing is added to Today until you log.</p>
   </section>`;
   return true;
 }
@@ -2602,7 +2582,7 @@ $("#coach-action-result").addEventListener("click", async (event) => {
   }
   const reviewButton = event.target.closest('[data-review-restaurant-option]');
   if (reviewButton && state.restaurantPlan) {
-    if ($("#quick-entry").value.trim() || state.photo) { toast("Finish or clear your current Log draft first. It has been preserved."); return; }
+    if ($("#quick-entry").value.trim() || state.photo || quickLogSubmitting) { toast("Finish or clear your current Log draft first. It has been preserved."); return; }
     const option = state.restaurantPlan.options[Number(reviewButton.dataset.reviewRestaurantOption)];
     if (!option) return;
     const planned = restaurantOptionToLedgerEntry(state.restaurantPlan, option);
@@ -2612,36 +2592,11 @@ $("#coach-action-result").addEventListener("click", async (event) => {
     resetQuickEntryDate();
     $("#coach-action-form").hidden = true;
     showAppView("log"); saveQuickDraft();
-    $("#quick-entry").focus();
-    toast("Order and substitutions copied to your draft. Add photos or dictate changes, then Log once.");
+    $("#restaurant-entry-guidance").focus();
+    toast("Your order is ready to review. Add a photo when your food arrives, confirm what you ate, then Log.");
     return;
   }
-  const button = event.target.closest("[data-log-restaurant-option]");
-  if (!button || !state.restaurantPlan) return;
-  const option = state.restaurantPlan.options[Number(button.dataset.logRestaurantOption)];
-  if (!option) return;
-  button.disabled = true;
-  button.textContent = "Adding to Today’s Entries…";
-  const ledgerEntry = restaurantOptionToLedgerEntry(state.restaurantPlan, option);
-  const { error } = await supabase.from("ledger_entries").insert({
-    user_id: user.id,
-    client_request_id: crypto.randomUUID(),
-    kind: "meal",
-    occurred_at: new Date().toISOString(),
-    description: ledgerEntry.description,
-    meal_label: defaultMealLabel(),
-    nutrition_estimate: ledgerEntry.nutrition_estimate,
-    status: "estimated"
-  });
-  if (error) {
-    toast(error.message || "The restaurant choice could not be added.");
-    button.disabled = false;
-    button.textContent = `Add ${option.label} to Today’s Entries`;
-    return;
-  }
-  await loadLedger();
-  button.textContent = `Added ${option.label} to Today’s Entries`;
-  toast(`${state.restaurantPlan.restaurant} option ${option.label} was added to Today’s Entries.`);
+
 });
 
 $("#coach-action-result").addEventListener("submit", async (event) => {
@@ -3713,6 +3668,7 @@ $("#entry-form").addEventListener("submit", async (event) => {
     quickRequestId = crypto.randomUUID();
     input.value = "";
     restaurantQuickContext = null;
+    updateRestaurantEntryGuidance();
     $("#entry-form").mealPhotoFiles = [];
     renderPendingPhotos($("#entry-form"));
     state.photo = null;
@@ -3898,9 +3854,15 @@ $("#sign-out").addEventListener("click", async () => { await supabase.auth.signO
 supabase.auth.onAuthStateChange((event) => { if (event === "SIGNED_OUT") location.replace("./auth.html"); });
 
 
+function updateRestaurantEntryGuidance() {
+  const guidance = $("#restaurant-entry-guidance");
+  if (guidance) guidance.hidden = !restaurantQuickContext;
+}
+
 function saveQuickDraft() {
   if (restoringDraft) return;
-  if (!$("#quick-entry").value.trim() && !state.photo) { void mealDrafts.remove("quick"); return; }
+  if (!$("#quick-entry").value.trim() && !state.photo) { restaurantQuickContext = null; updateRestaurantEntryGuidance(); void mealDrafts.remove("quick"); return; }
+  updateRestaurantEntryGuidance();
   void mealDrafts.save("quick", { description: $("#quick-entry").value, category: $("#meal-label").value, date: selectedQuickEntryDate(), photo: state.photo, photos: $("#entry-form").mealPhotoFiles || [], restaurantContext: restaurantQuickContext, requestId: quickRequestId }).catch(() => toast("Draft could not be fully saved. Keep this page open to preserve your photo."));
 }
 function saveLeftoverDraft() {
@@ -3975,6 +3937,7 @@ async function restoreQuickDraft() {
   $("#entry-form").mealPhotoFiles = draft.photos?.length ? draft.photos : draft.photo ? [draft.photo] : [];
   state.photo = $("#entry-form").mealPhotoFiles[0] || null;
   restaurantQuickContext = draft.restaurantContext || null;
+  updateRestaurantEntryGuidance();
   renderPendingPhotos($("#entry-form"));
   if (typeof draft.requestId === "string" && /^[a-f0-9-]{36}$/i.test(draft.requestId)) quickRequestId = draft.requestId;
   restoringDraft = false;
