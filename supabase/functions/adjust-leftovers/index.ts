@@ -1,10 +1,11 @@
+import { hostedModel } from "../_shared/hosted-model.mjs";
+import { PRIVATE_BETA_DEPLOYMENT } from "../_shared/beta-deployment.mjs";
 import { requireAdultEligibility } from "../_shared/adult-eligibility.mjs";
 import {trackedAiCall} from "../_shared/processing-metrics.mjs";
 import {resolveAiConnection} from "../_shared/ai-connection.mjs";
 import { createClient } from "npm:@supabase/supabase-js@2.54.0";
 import { requireConditionalMfa } from "../_shared/conditional-mfa.ts";
 
-const defaultModel = "gpt-5.6-luna";
 const monthlyBudgetMicros = 3_000_000;
 const maxPhotoBytes = 8 * 1024 * 1024;
 const supportedPhotoTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -117,6 +118,7 @@ Deno.serve(async (request) => {
   }
 
   const admin = createClient(supabaseUrl, serviceKey);
+  const defaultModel = await hostedModel(admin, PRIVATE_BETA_DEPLOYMENT ? "beta" : "production", "adjust_leftovers");
   let reservationId: string | null = null;
   try {
     const mfaResult = await requireConditionalMfa(admin, user.id, authHeader);

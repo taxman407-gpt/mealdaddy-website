@@ -1,9 +1,10 @@
+import { hostedModel } from "../_shared/hosted-model.mjs";
+import { PRIVATE_BETA_DEPLOYMENT } from "../_shared/beta-deployment.mjs";
 import { requireAdultEligibility } from "../_shared/adult-eligibility.mjs";
 import {resolveAiConnection} from "../_shared/ai-connection.mjs";
 import { createClient } from "npm:@supabase/supabase-js@2.54.0";
 import { requireConditionalMfa } from "../_shared/conditional-mfa.ts";
 
-const defaultModel = "gpt-5-mini";
 const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, x-client-info, apikey, content-type", "access-control-allow-methods": "POST, OPTIONS", "content-type": "application/json" };
 const json = (body: unknown, status=200) => new Response(JSON.stringify(body), { status, headers: cors });
 const outputText = (response: any) => (response.output || []).flatMap((item: any) => item.content || []).find((part: any) => part.type === "output_text")?.text || "";
@@ -31,6 +32,7 @@ Deno.serve(async (request) => {
   const source=String(body.source||"").trim().slice(0,500), detail=body.detailLevel==="detailed"?"detailed":"quick", search=body.searchCurrent===true;
   if(source.length<3) return json({error:"Describe the favorite meal to recreate."},400);
   const admin=createClient(url,secret);
+  const defaultModel = await hostedModel(admin, PRIVATE_BETA_DEPLOYMENT ? "beta" : "production", "recipe_recreation");
   const mfaResult=await requireConditionalMfa(admin,user.id,auth);
   if(!mfaResult.ok) return json({error:mfaResult.error},mfaResult.status);
   const adult = await requireAdultEligibility(admin,user.id);
@@ -63,7 +65,7 @@ Deno.serve(async (request) => {
   const baseTemplate=sharedFresh?sharedHit.recipe:null;
   const system=`You are MealDaddy AI. Create an original at-home recipe inspired by the user's favorite meal; never claim it is a restaurant's proprietary recipe. The ${detail} version must include exact quantities, a department-grouped shopping list, complete instructions, substitutions, estimated per-serving nutrition, and a 0-10 food-impact inflammation estimate. Respect every allergy, restriction, preference, and stated requirement. ${detail==="quick"?"Favor common ingredients, fewer steps, and about 30 minutes when practical.":"Favor a closer restaurant-style result with sauces and technique details."}`;
   const input=`Favorite meal:\n${source}\n\nPrivate personalization requirements:\n${JSON.stringify(personalContext)}\n\nReusable generic starting template, if available:\n${JSON.stringify(baseTemplate)}`;
-  const aiBody:any={model,store:false,reasoning:{effort:"minimal"},max_output_tokens:detail==="quick"?2200:3500,input:[{role:"system",content:[{type:"input_text",text:system}]},{role:"user",content:[{type:"input_text",text:input}]}],text:{verbosity:"low",format:recipeFormat}};
+  const aiBody:any={model,store:false,reasoning:{effort: "low"},max_output_tokens:detail==="quick"?2200:3500,input:[{role:"system",content:[{type:"input_text",text:system}]},{role:"user",content:[{type:"input_text",text:input}]}],text:{verbosity:"low",format:recipeFormat}};
   if(search){aiBody.tools=[{type:"web_search"}];aiBody.tool_choice="auto";}
   let response:Response; try{response=await ai.call(aiBody)}catch{await release();return json({error:"Recipe generation could not be reached."},503)}
   if(!response.ok){await release();return json({error:"Recipe generation could not finish."},502)}

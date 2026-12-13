@@ -1,7 +1,8 @@
+import { hostedModel } from "../_shared/hosted-model.mjs";
+import { PRIVATE_BETA_DEPLOYMENT } from "../_shared/beta-deployment.mjs";
 import { createClient } from "npm:@supabase/supabase-js@2.54.0";
 import { requireOwnerAuthorization } from "../_shared/owner-authorization.ts";
 
-const model = "gpt-5.6-luna";
 const feedbackReadLimit = 10_000;
 const aiInputCharacterLimit = 120_000;
 const corsHeaders = {
@@ -271,6 +272,7 @@ Deno.serve(async (request) => {
   const { data: { user }, error: authError } = await authClient.auth.getUser();
   if (authError || !user) return json({ error: "Authentication required." }, 401);
   const admin = createClient(supabaseUrl, secretKey);
+  const model = await hostedModel(admin, PRIVATE_BETA_DEPLOYMENT ? "beta" : "production", "summarize_feedback");
   const ownerAuthorization = await requireOwnerAuthorization(admin, user, authHeader);
   if (!ownerAuthorization.ok) {
     return json({ error: ownerAuthorization.error }, ownerAuthorization.status);

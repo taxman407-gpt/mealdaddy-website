@@ -1,3 +1,4 @@
+import { hostedModel } from "../_shared/hosted-model.mjs";
 import { requireAdultEligibility } from "../_shared/adult-eligibility.mjs";
 import {trackedAiCall} from "../_shared/processing-metrics.mjs";
 import { validatedMealPhotoPaths } from "../_shared/meal-photo-paths.mjs";
@@ -12,7 +13,6 @@ import { applyComponentTotals } from "../_shared/nutrition-reconciliation.mjs";
 import { requireConditionalMfa } from "../_shared/conditional-mfa.ts";
 import { isEditedText, consumedPortion, estimateInputText, textOnlyInstructions, validateEstimateEvidence, applyConsumedPortion, unchangedEntryUpdate } from "../_shared/estimate-edit-contract.mjs";
 
-const defaultModel = "gpt-5.6-luna";
 const monthlyBudgetMicros = 3_000_000;
 const maxPhotoBytes = 8 * 1024 * 1024;
 const supportedPhotoTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -116,8 +116,8 @@ Deno.serve(async (request) => {
   }
   if (!entryId) return json({ error: "Entry ID is required." }, 400);
 
-  let model = byok?.model || defaultModel;
   const admin = createClient(supabaseUrl, serviceKey);
+  let model = byok?.model || await hostedModel(admin, PRIVATE_BETA_DEPLOYMENT ? "beta" : "production", "meal_estimate");
   const mfaResult = await requireConditionalMfa(admin, user.id, authHeader);
   if (!mfaResult.ok) return json({ error: mfaResult.error }, mfaResult.status);
   const adult = await requireAdultEligibility(admin,user.id);

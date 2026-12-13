@@ -1,3 +1,5 @@
+import { hostedModel } from "../_shared/hosted-model.mjs";
+import { PRIVATE_BETA_DEPLOYMENT } from "../_shared/beta-deployment.mjs";
 import { menuUnavailable, webMenu, suppliedMenu, matchChoices, crustReference, greenfieldPizzaKing, greenfieldListing, greenfieldMenuForRequest, pizzaFocusedRequest, pizzaMenuItems } from "./menu-evidence.mjs";
 import { readMenu } from "./read-menu.ts";
 import { requireAdultEligibility } from "../_shared/adult-eligibility.mjs";
@@ -7,8 +9,6 @@ import { createClient } from "npm:@supabase/supabase-js@2.54.0";
 import { requireConditionalMfa } from "../_shared/conditional-mfa.ts";
 
 // Restaurant web search uses a model/configuration explicitly supported by the Responses API.
-const mealPlanningModel = "gpt-5-mini";
-const restaurantSearchModel = "gpt-5-mini";
 const monthlyBudgetMicros = 3_000_000;
 const corsHeaders = {
   "access-control-allow-origin": "*",
@@ -310,6 +310,8 @@ Deno.serve(async (request) => {
   }
 
   const admin = createClient(supabaseUrl, secretKey);
+  const mealPlanningModel = await hostedModel(admin, PRIVATE_BETA_DEPLOYMENT ? "beta" : "production", mode === "restaurant" ? "restaurant_recommendation" : "meal_planning");
+  const restaurantSearchModel = mode === "restaurant" ? await hostedModel(admin, PRIVATE_BETA_DEPLOYMENT ? "beta" : "production", photoPath ? "menu_photo" : "restaurant_search") : mealPlanningModel;
   const mfaResult = await requireConditionalMfa(admin, user.id, authHeader);
   if (!mfaResult.ok) return json({ error: mfaResult.error }, mfaResult.status);
   const adult = await requireAdultEligibility(admin,user.id);
@@ -387,7 +389,7 @@ Deno.serve(async (request) => {
       ],
       text: { verbosity: "low" }
   };
-  requestBody.reasoning = { effort: mode === "restaurant" ? "low" : "minimal" };
+  requestBody.reasoning = { effort: "low" };
   if (onlineMenu) {
     requestBody.tools = [{ type: "web_search" }];
     requestBody.tool_choice = "required";
@@ -505,7 +507,7 @@ Deno.serve(async (request) => {
     const formattingBody: Record<string, unknown> = {
       model: mealPlanningModel,
       store: false,
-      reasoning: { effort: "minimal" },
+      reasoning: { effort: "low" },
       max_output_tokens: 3200,
       input: [
         {
