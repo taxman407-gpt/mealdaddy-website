@@ -130,7 +130,7 @@ export function matchChoices(options, catalog, remainingCarbs = null) {
       why: uncertainCrust ? "This is a portion to consider. The crust nutrition at this location is unconfirmed, and sauce and toppings also count. Check those values before counting this pizza toward a carb target." : option.why,
       carbs_unverified:uncertainCrust, title:item.name, order:item.name, restaurant_name:item.restaurant, address:item.address,
       source_url:item.url, menu_source:item.source, evidence_type:published ? "restaurant_published" : "restaurant_estimate"});
-    if (choices.length === 3) break;
+    if (choices.length === 5) break;
   }
   return choices;
 }

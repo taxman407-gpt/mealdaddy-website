@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import {matchChoices,suppliedMenu} from "../supabase/functions/coach-action/menu-evidence.mjs";
+const catalog=suppliedMenu(["Chicken","Salmon","Steak","Shrimp","Eggs","Turkey"],"Fixture Grill","photo");
+const opt=i=>({item_id:i,reference_serving:"one order",servings_numerator:1,servings_denominator:1,substitutions:[],why:"Fixture",calories:250,protein_g:25,carbs_g:3,net_carbs_g:3,fat_g:10,fiber_g:0});
+const choices=matchChoices([opt(99),opt(0),opt(0),opt(1),opt(2),opt(3),opt(4),opt(5)],catalog);
+assert.equal(choices.length,5);
+assert.equal(new Set(choices.map(c=>c.title)).size,5);
+assert.equal(choices[4].title,"Eggs");
+assert.equal(matchChoices([opt(1),opt(2)],catalog).length,2);
+console.log("Five distinct choices, safe menu matching and smaller catalogs.");
