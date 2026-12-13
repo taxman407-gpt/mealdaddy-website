@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const html=readFileSync("app/app.html","utf8"), js=readFileSync("app/app.js","utf8"), sw=readFileSync("app/service-worker.js","utf8");
+const lines=js.split("\n").filter(line=>line.includes('$("#coach-camera-label").textContent =')||line.includes('$("#coach-upload-label").textContent =')).join("\n");
+assert.ok(html.includes('id="coach-camera-label"')&&html.includes('id="coach-upload-label"'));
+const els={"#coach-camera-label":{}, "#coach-upload-label":{}};
+const setLabels=new Function("$","restaurantMode",lines);
+setLabels(id=>els[id],true);
+assert.equal(els["#coach-camera-label"].textContent,"Take a menu photo");
+assert.equal(els["#coach-upload-label"].textContent,"Choose a menu photo");
+setLabels(id=>els[id],false);
+assert.equal(els["#coach-camera-label"].textContent,"Take a photo");
+assert.equal(els["#coach-upload-label"].textContent,"Choose from device");
+assert.ok(html.includes('Take meal photo</span><input data-camera-for="photo-input"'));
+assert.ok(html.includes('Take an after-meal photo'));
+assert.ok(!html.includes('id="restaurant-meal-photo"'));
+assert.ok(sw.includes("./app.js?v="+html.match(/\.\/app\.js\?v=([^"]+)/)[1]));
+console.log("Menu, meal, and leftover photo labels remain distinct.");
