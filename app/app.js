@@ -2472,6 +2472,8 @@ function openCoachAction(mode) {
   $("#coach-photo-field").hidden = recipeMode;
   $("#restaurant-menu-inputs").hidden = !restaurantMode;
   $("#coach-photo-title").textContent = restaurantMode ? "Optional menu photo" : "Optional fridge or pantry photo";
+  $("#coach-camera-label").textContent = restaurantMode ? "Take a menu photo" : "Take a photo";
+  $("#coach-upload-label").textContent = restaurantMode ? "Choose a menu photo" : "Choose from device";
   $("#coach-photo-help").textContent = restaurantMode ? "Take or choose a readable menu photo. MealDaddy also looks for menu and nutrition information online." : "Show Meal Daddy what ingredients are available.";
   $("#restaurant-location-field").hidden = !restaurantMode;
   $("#recipe-options").hidden = !recipeMode;
