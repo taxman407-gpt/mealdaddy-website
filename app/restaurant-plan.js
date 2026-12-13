@@ -1,5 +1,5 @@
-export const restaurantChoiceLetters = ["A", "B", "C"];
-export const restaurantFitLabels = ["Best fit", "Balanced choice", "Treat option"];
+export const restaurantChoiceLetters = ["A", "B", "C", "D", "E"];
+export const restaurantFitLabels = ["Best fit", "Balanced choice", "Treat option", "Alternative choice", "Additional choice"];
 
 export function safeRestaurantSourceUrl(value) {
   try {
@@ -16,7 +16,7 @@ export function restaurantMapUrl(restaurantName, address) {
 }
 
 export function normalizeRestaurantPlan(rawPlan, today = new Date().toISOString().slice(0, 10)) {
-  const options = Array.isArray(rawPlan?.options) ? rawPlan.options.slice(0, 3) : [];
+  const options = Array.isArray(rawPlan?.options) ? rawPlan.options.slice(0, 5) : [];
   if (!options.length) return null;
   return {
     restaurant: String(rawPlan.restaurant || "Restaurant").slice(0, 160),
