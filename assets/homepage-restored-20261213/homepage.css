@@ -113,3 +113,7 @@
 
 
 .cta-label{color:var(--lime)}
+
+/* Beta-only notice; keep the fixed account button from covering it. */
+body > .beta-banner { padding-inline-end:166px; }
+@media(max-width:700px){body > .beta-banner{padding-inline-end:12px;padding-block-start:52px;}}
