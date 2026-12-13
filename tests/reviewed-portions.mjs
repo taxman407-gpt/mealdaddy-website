@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import {reviewedPortionContext,applyReviewedPortions} from "../supabase/functions/_shared/reviewed-portions.mjs";
+const snapshot={overall_percent_eaten:55,original_estimate:{components:[{name:"Steak"},{name:"Flour tortillas"},{name:"Coke Zero, 32 oz"}]},component_percentages:[{component_index:0,percent_eaten:55},{component_index:1,percent_eaten:0},{component_index:2,percent_eaten:100}]};
+const fresh=()=>({components:[{name:"Steak",calories:400,protein_g:50,net_carbs_g:0,fiber_g:0},{name:"Flour tortillas",calories:300,protein_g:6,net_carbs_g:50,fiber_g:3},{name:"Coke Zero, 32 oz",calories:0,hydration_ounces:32},{name:"Guacamole",calories:100,fiber_g:6,net_carbs_g:2}]});
+const context=reviewedPortionContext(snapshot,[{choice:"add",name:"Guacamole",percent_eaten:25}]);
+const v=applyReviewedPortions(fresh(),context);
+assert.equal(v.calories,245);
+assert.equal(v.protein_g,27.5);
+assert.equal(v.hydration_ounces,32);
+assert.equal(v.fiber_g,1.5);
+assert.equal(v.net_carbs_g,.5);
+assert.equal(v.leftover_adjustment.component_percentages[1].percent_eaten,0);
+assert.equal(v.portion_review_needed,undefined);
+assert.equal(applyReviewedPortions(fresh(),context).calories,245);
+const unknown=applyReviewedPortions(fresh(),reviewedPortionContext(snapshot));
+assert.equal(unknown.calories,275);
+assert.ok(unknown.portion_review_needed.includes("Guacamole"));
+console.log("Reviewed portions survive recalculation; zero, hydration, new-item review, and repeat checks passed.");
