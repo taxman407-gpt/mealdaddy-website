@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import {readFileSync,existsSync} from "node:fs";
+const html=readFileSync("index.html","utf8");
+for(const s of ["class=\"page-rail\"","id=\"founder\"","id=\"preview\"","id=\"phone-install-guide\"","id=\"policy-privacy\"","id=\"policy-terms\"","id=\"policy-health-disclaimer\"","More useful at every stop.","I built the tool to help everyone.","id=\"open-account\""])assert.ok(html.includes(s),s);
+assert.ok(html.includes('id="open-account" class="nav-cta account-dock" href="/app/auth.html"'));
+assert.ok(!/data:image\/|<style>|<script>|style=|target="_blank"|Homepage Preview|href="#account"/.test(html));
+for(const m of html.matchAll(/(?:src|href)="(\/assets\/homepage-restored-20261213\/[^"]+)"/g))assert.ok(existsSync("."+m[1]),m[1]);
+const js=readFileSync("assets/homepage-restored-20261213/homepage.js","utf8");
+new Function(js);
+assert.ok(!/window\.open\s*\(/.test(js));
+assert.ok(js.includes("syncPagePosition")&&js.includes("showMenu"));
+console.log("Approved homepage, local static assets, same-tab auth and CSP compatibility.");
