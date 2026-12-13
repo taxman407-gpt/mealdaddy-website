@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import {webMenu, checkedGreenfieldMenu} from "../supabase/functions/coach-action/menu-evidence.mjs";
+const branch={name:"Taco Bell",address:"1552 North State St, Greenfield, IN 46140",url:"https://locations.tacobell.com/in/greenfield/1552-north-state-st.html"};
+const page=`<h1>Taco Bell</h1><address>1552 North State St Greenfield, IN (Indiana) 46140</address><a href="https://www.tacobell.com/food?store=003384">Start your order</a><a href="https://www.tacobell.com/food/deals-and-combos/cantina-chicken-bowl?store=003384">Cantina Chicken Bowl</a><a href="https://www.tacobell.com/food/tacos?store=003384">Tacos</a><a href="https://www.tacobell.com/food/specialties/other-item?store=000999">Other Item</a>`;
+assert.deepEqual(webMenu(page,branch,"46140 Taco Bell").map(x=>x.name),["Cantina Chicken Bowl"]);
+assert.deepEqual(webMenu(page,{...branch,address:"1017 W Main St, Greenfield, IN 46140"},"46140 Taco Bell"),[]);
+assert.deepEqual(webMenu(page+'<a href="https://www.tacobell.com/food?store=000999">Other store</a>',branch,"46140 Taco Bell"),[]);
+assert.deepEqual(webMenu(page,branch,"46141 Taco Bell"),[]);
+const gf={name:"Pizza King",address:"237 W Main St, Greenfield, IN 46140",url:"https://example.com/greenfield/menu"};
+const html=`<title>Pizza King Menu</title><h1>Pizza King</h1><address>237 West Main Street, Greenfield, IN 46140</address><script type="application/ld+json">{"@type":"Menu","hasMenuItem":[{"@type":"MenuItem","name":"Chef&#39;s Salad"}]}</script><span class="item-title">Side Salad</span><p>Imaginary pasta</p>`;
+assert.deepEqual(webMenu(html,gf,"46140 Pizza King").map(x=>x.name),["Chef's Salad","Side Salad"]);
+assert.deepEqual(webMenu(html,{...gf,address:"238 W Main St, Greenfield, IN 46140"},"46140 Pizza King"),[]);
+assert.deepEqual(checkedGreenfieldMenu("46140 Pizza King",Date.parse("2026-12-14")),[]);
+console.log("Store-linked menu recognition, branch verification, generic extraction and stale-menu rejection passed.");
